@@ -1,0 +1,1600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Finding Structure in Time — A Complete Mathematical Tour of Recurrent Neural Networks</title>
+<meta name="description" content="A graduate-level, fully worked walkthrough of the vanilla RNN, from Elman (1990) to backpropagation through time, with two complete numerical examples.">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;0,8..60,700;1,8..60,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+:root{
+  --ink:#0b0d12;
+  --ink-2:#11141c;
+  --ink-3:#171b26;
+  --paper:#e8e6df;
+  --paper-dim:#9a988f;
+  --paper-faint:#5c5b56;
+  --gold:#d4a056;
+  --gold-dim:#8a6c3d;
+  --teal:#5eb8b0;
+  --teal-dim:#3d7873;
+  --rose:#c97b84;
+  --rule:#262a35;
+  --rule-2:#1a1e28;
+  --good:#7cc995;
+  --bad:#d97070;
+
+  --serif: 'Source Serif 4', Georgia, serif;
+  --sans: 'Inter', -apple-system, sans-serif;
+  --mono: 'JetBrains Mono', monospace;
+
+  --measure: 640px;
+}
+
+*,*::before,*::after{box-sizing:border-box; margin:0; padding:0;}
+
+html{ scroll-behavior:smooth; }
+
+body{
+  background:var(--ink);
+  color:var(--paper);
+  font-family:var(--sans);
+  font-size:16px;
+  line-height:1.7;
+  -webkit-font-smoothing:antialiased;
+}
+
+::selection{ background:var(--gold); color:var(--ink); }
+
+/* ───────────────────────── Scroll progress ───────────────────────── */
+#progress{
+  position:fixed; top:0; left:0; height:2px; width:0%;
+  background:linear-gradient(90deg, var(--gold), var(--teal));
+  z-index:200; transition:width 0.1s linear;
+}
+
+/* ───────────────────────── Top nav ───────────────────────── */
+#topnav{
+  position:fixed; top:0; left:0; right:0; z-index:150;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:14px 40px; backdrop-filter:blur(10px);
+  background:rgba(11,13,18,0.78);
+  border-bottom:1px solid var(--rule-2);
+  font-family:var(--mono); font-size:12px;
+}
+#topnav .brand{ color:var(--paper); letter-spacing:0.5px; font-weight:600; display:flex; align-items:center; gap:8px;}
+#topnav .brand .dot{ width:7px; height:7px; border-radius:50%; background:var(--gold); display:inline-block; }
+#topnav .links{ display:flex; gap:22px; }
+#topnav .links a{ color:var(--paper-dim); text-decoration:none; transition:color .2s; white-space:nowrap; }
+#topnav .links a:hover, #topnav .links a.active{ color:var(--gold); }
+#navtoggle{ display:none; }
+
+@media (max-width: 980px){
+  #topnav .links{ display:none; }
+  #navtoggle{ display:block; background:none;border:1px solid var(--rule); color:var(--paper); padding:6px 12px; border-radius:6px; font-family:var(--mono); font-size:11px; }
+}
+
+/* ───────────────────────── Layout shell ───────────────────────── */
+main{ padding-top:52px; }
+
+.section{
+  position:relative;
+  padding: 110px 0 90px;
+  border-bottom:1px solid var(--rule-2);
+}
+.section.tight{ padding: 80px 0; }
+.section-inner{
+  max-width:1180px; margin:0 auto; padding:0 40px;
+}
+
+.section-head{ max-width:780px; margin-bottom:56px; }
+.eyebrow{
+  font-family:var(--mono); font-size:11px; letter-spacing:3px; text-transform:uppercase;
+  color:var(--gold); margin-bottom:14px; display:flex; align-items:center; gap:10px;
+}
+.eyebrow .num{ color:var(--paper-faint); }
+h1,h2,h3,h4{ font-family:var(--serif); font-weight:600; color:var(--paper); letter-spacing:-0.01em; }
+h2{ font-size:clamp(1.8rem, 3.2vw, 2.7rem); line-height:1.15; margin-bottom:18px; }
+h3{ font-size:1.3rem; margin-bottom:10px; color:var(--paper); }
+h4{ font-size:1rem; font-family:var(--mono); font-weight:600; letter-spacing:0.3px; color:var(--teal); margin-bottom:8px; text-transform:uppercase; font-size:0.78rem;}
+
+p{ color:#c7c5bc; max-width:var(--measure); font-size:1rem; }
+p + p{ margin-top:14px; }
+.lede{ font-size:1.15rem; color:var(--paper); max-width:var(--measure); font-family:var(--serif); line-height:1.6; }
+
+a.inline{ color:var(--gold); text-decoration:underline; text-decoration-color:var(--gold-dim); text-underline-offset:3px;}
+
+.cite{ font-family:var(--mono); font-size:0.78rem; color:var(--paper-faint); border-left:2px solid var(--gold-dim); padding-left:14px; margin-top:20px; max-width:var(--measure); line-height:1.6;}
+
+/* ───────────────────────── Grid helpers ───────────────────────── */
+.two-col{ display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap:48px; align-items:start; }
+.two-col.asym-wide-right{ grid-template-columns: minmax(0,0.85fr) minmax(0,1.15fr); }
+.two-col.asym-wide-left{ grid-template-columns: minmax(0,1.15fr) minmax(0,0.85fr); }
+@media (max-width: 900px){ .two-col, .two-col.asym-wide-right, .two-col.asym-wide-left { grid-template-columns:1fr; } }
+
+/* ───────────────────────── Panels / cards ───────────────────────── */
+.panel{
+  background:var(--ink-2); border:1px solid var(--rule); border-radius:14px;
+  padding:26px 28px;
+}
+.panel.glow{ box-shadow: 0 0 0 1px rgba(212,160,86,0.08), 0 20px 60px -30px rgba(212,160,86,0.25); }
+
+.stage-frame{
+  background:
+    radial-gradient(ellipse at top left, rgba(94,184,176,0.06), transparent 50%),
+    radial-gradient(ellipse at bottom right, rgba(212,160,86,0.06), transparent 50%),
+    var(--ink-2);
+  border:1px solid var(--rule);
+  border-radius:16px;
+  padding:28px;
+  position:relative;
+  overflow:hidden;
+}
+.stage-frame .stage-label{
+  position:absolute; top:16px; right:20px; font-family:var(--mono); font-size:10px;
+  color:var(--paper-faint); letter-spacing:1.5px; text-transform:uppercase;
+}
+
+/* ───────────────────────── Equation blocks ───────────────────────── */
+.eq-block{
+  font-family:var(--mono); background:var(--ink-3); border:1px solid var(--rule);
+  border-radius:10px; padding:18px 22px; margin:18px 0; overflow-x:auto;
+}
+.eq-block .eq-line{ font-size:0.95rem; color:var(--paper); padding:5px 0; white-space:nowrap;}
+.eq-block .eq-line .w{ color:var(--gold); }      /* weights/params */
+.eq-block .eq-line .x{ color:var(--teal); }      /* activations/data */
+.eq-block .eq-line .op{ color:var(--paper-dim); }
+.eq-block .eq-line .fn{ color:var(--rose); }
+.eq-block .eq-comment{ font-size:0.75rem; color:var(--paper-faint); margin-top:8px; font-family:var(--sans); }
+
+.legend-row{ display:flex; gap:18px; flex-wrap:wrap; margin:14px 0 6px; font-family:var(--mono); font-size:0.74rem; color:var(--paper-dim);}
+.legend-row span{ display:inline-flex; align-items:center; gap:6px;}
+.legend-row .sw{ width:10px; height:10px; border-radius:3px; display:inline-block;}
+
+/* ───────────────────────── Buttons / controls ───────────────────────── */
+.controls{ display:flex; gap:10px; flex-wrap:wrap; margin-top:18px; }
+.btn{
+  font-family:var(--mono); font-size:11.5px; letter-spacing:0.4px;
+  background:var(--ink-3); color:var(--paper); border:1px solid var(--rule);
+  padding:9px 16px; border-radius:8px; cursor:pointer; transition:all .15s;
+}
+.btn:hover{ border-color:var(--gold); color:var(--gold); }
+.btn.primary{ background:var(--gold); color:var(--ink); border-color:var(--gold); font-weight:600;}
+.btn.primary:hover{ background:#e3b066; color:var(--ink);}
+.btn:disabled{ opacity:0.35; cursor:not-allowed; }
+.btn.active{ border-color:var(--teal); color:var(--teal); }
+
+/* ───────────────────────── Footnote / sidenote ───────────────────────── */
+.sidenote{
+  font-family:var(--mono); font-size:0.78rem; color:var(--paper-dim);
+  border-left:2px solid var(--rule); padding-left:16px; margin-top:6px;
+}
+.sidenote strong{ color:var(--teal); }
+
+/* ───────────────────────── Table ───────────────────────── */
+table.data-table{ width:100%; border-collapse:collapse; font-family:var(--mono); font-size:0.82rem; margin-top:14px;}
+table.data-table th, table.data-table td{ border:1px solid var(--rule); padding:8px 10px; text-align:left; }
+table.data-table th{ background:var(--ink-3); color:var(--gold); font-weight:600; font-size:0.72rem; letter-spacing:0.5px; text-transform:uppercase;}
+table.data-table td{ color:var(--paper-dim); }
+table.data-table td.hl{ color:var(--paper); font-weight:600; }
+
+/* ───────────────────────── Footer ───────────────────────── */
+footer{ padding:60px 0 90px; }
+footer .section-inner{ display:flex; flex-direction:column; gap:10px; }
+footer p{ color:var(--paper-faint); font-size:0.85rem; }
+
+/* ───────────────────────── Hero specific ───────────────────────── */
+#hero{
+  min-height:100vh; display:flex; flex-direction:column; justify-content:center;
+  padding-top:130px; padding-bottom:80px;
+  position:relative; overflow:hidden;
+  border-bottom:1px solid var(--rule-2);
+}
+#hero .section-inner{ position:relative; z-index:2; }
+#hero .kicker{ font-family:var(--mono); font-size:12px; letter-spacing:3px; color:var(--teal); text-transform:uppercase; margin-bottom:22px;}
+#hero h1{
+  font-size:clamp(2.6rem, 6vw, 5rem); line-height:1.04; max-width:980px; margin-bottom:28px;
+}
+#hero h1 em{ font-style:italic; color:var(--gold); }
+#hero .sub{ font-size:1.2rem; color:var(--paper-dim); max-width:680px; font-family:var(--serif); line-height:1.6; margin-bottom:36px;}
+#hero .meta-row{ display:flex; gap:28px; flex-wrap:wrap; font-family:var(--mono); font-size:12px; color:var(--paper-faint); margin-bottom:40px;}
+#hero .meta-row b{ color:var(--paper); }
+#hero .toc{ display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--rule); border:1px solid var(--rule); border-radius:12px; overflow:hidden; max-width:880px;}
+#hero .toc a{ background:var(--ink-2); padding:16px 18px; text-decoration:none; display:block; transition:background .2s;}
+#hero .toc a:hover{ background:var(--ink-3); }
+#hero .toc .n{ font-family:var(--mono); font-size:10px; color:var(--gold); }
+#hero .toc .t{ font-family:var(--sans); font-size:12.5px; color:var(--paper); margin-top:5px; line-height:1.3;}
+@media (max-width:900px){ #hero .toc{ grid-template-columns:repeat(2,1fr);} }
+
+#hero-canvas-wrap{ position:absolute; inset:0; z-index:1; opacity:0.55; }
+
+/* ───────────────────────── Reveal-on-scroll ───────────────────────── */
+.reveal{ opacity:0; transform:translateY(24px); transition:opacity .7s ease, transform .7s ease; }
+.reveal.in{ opacity:1; transform:translateY(0); }
+
+/* ───────────────────────── misc small ───────────────────────── */
+.small-caps{ font-variant:small-caps; }
+.tag{ font-family:var(--mono); font-size:10px; padding:3px 9px; border-radius:20px; border:1px solid var(--rule); color:var(--paper-dim); letter-spacing:0.5px;}
+.tag.gold{ border-color:var(--gold-dim); color:var(--gold); }
+.tag.teal{ border-color:var(--teal-dim); color:var(--teal); }
+
+@media (prefers-reduced-motion: reduce){
+  *{ animation:none !important; transition:none !important; }
+  html{ scroll-behavior:auto; }
+}
+</style>
+</head>
+<body>
+
+<div id="progress"></div>
+
+<nav id="topnav">
+  <div class="brand"><span class="dot"></span> RNN — Finding Structure in Time</div>
+  <button id="navtoggle">MENU</button>
+  <div class="links" id="navlinks">
+    <a href="#elman" data-sec="elman">01 Elman</a>
+    <a href="#architecture" data-sec="architecture">02 Architecture</a>
+    <a href="#forward" data-sec="forward">03 Forward Pass</a>
+    <a href="#loss" data-sec="loss">04 Loss</a>
+    <a href="#bptt" data-sec="bptt">05 BPTT</a>
+    <a href="#vanishing" data-sec="vanishing">06 Vanishing Gradient</a>
+    <a href="#sentiment" data-sec="sentiment">07 Example: Sentiment</a>
+    <a href="#textgen" data-sec="textgen">08 Example: Generation</a>
+    <a href="#summary" data-sec="summary">09 Summary</a>
+  </div>
+</nav>
+
+<main>
+
+<!-- ══════════════════════════════ HERO ══════════════════════════════ -->
+<section id="hero">
+  <div id="hero-canvas-wrap"><canvas id="hero-canvas"></canvas></div>
+  <div class="section-inner">
+    <div class="kicker">A graduate-level walkthrough · with full mathematics</div>
+    <h1>Finding Structure<br>in <em>Time</em></h1>
+    <p class="sub">From Jeffrey Elman's 1990 architecture to backpropagation through time, the vanishing gradient, and two completely worked numerical examples — sentiment classification and character-level generation.</p>
+    <div class="meta-row">
+      <span><b>9</b> sections</span>
+      <span><b>~45</b> min read</span>
+      <span>Prerequisites: <b>linear algebra, calculus, basic neural networks</b></span>
+      <span>Notation: <b>scalars, vectors, matrices, worked by hand</b></span>
+    </div>
+    <div class="toc">
+      <a href="#elman"><div class="n">01</div><div class="t">Elman (1990) — the original architecture</div></a>
+      <a href="#architecture"><div class="n">02</div><div class="t">Anatomy of the vanilla RNN cell</div></a>
+      <a href="#forward"><div class="n">03</div><div class="t">The forward pass, step by step, by hand</div></a>
+      <a href="#loss"><div class="n">04</div><div class="t">Loss functions over sequences</div></a>
+      <a href="#bptt"><div class="n">05</div><div class="t">Backpropagation Through Time, derived</div></a>
+      <a href="#vanishing"><div class="n">06</div><div class="t">Why gradients vanish &amp; explode</div></a>
+      <a href="#sentiment"><div class="n">07</div><div class="t">Worked example — sentiment analysis</div></a>
+      <a href="#textgen"><div class="n">08</div><div class="t">Worked example — character generation</div></a>
+      <a href="#summary"><div class="n">09</div><div class="t">Synthesis &amp; what comes next</div></a>
+    </div>
+  </div>
+</section>
+
+<!-- SECTIONS GET INSERTED HERE -->
+<div id="sections-root">
+
+<!-- ══════════════════════════════ 01 — ELMAN ══════════════════════════════ -->
+<section class="section" id="elman">
+  <div class="section-inner">
+    <div class="section-head reveal">
+      <div class="eyebrow"><span class="num">01</span> Origins</div>
+      <h2>Elman (1990): Finding Structure in Time</h2>
+      <p class="lede">Before LSTMs, before attention, before Transformers — there was a deceptively simple idea: let a network feed its own hidden layer back into itself, one timestep later. Jeffrey Elman's 1990 paper, published in <em>Cognitive Science</em>, asked whether a network could discover the temporal structure of language without being told what that structure was in advance.</p>
+    </div>
+
+    <div class="two-col asym-wide-left reveal">
+      <div>
+        <h3>The problem Elman set out to solve</h3>
+        <p>Standard feedforward networks of the late 1980s had a fixed-size input window — to predict the next word, you'd feed in the previous <em>N</em> words side by side, and the network would have no concept of "previous" versus "current" beyond their fixed input slot. This breaks down immediately: language has dependencies that span unpredictable distances, and a fixed window is either too short to capture long dependencies or wastefully large for short ones.</p>
+        <p>Elman's insight was architectural rather than purely algorithmic. He added a layer of <strong style="color:var(--paper)">"context units"</strong> that store a copy of the hidden layer's activation from the <em>previous</em> timestep, and feed that copy back in as additional input at the <em>current</em> timestep, alongside the new external input. Critically, the recurrent weights from hidden-to-context are fixed at 1.0 (a simple copy) in Elman's original formulation — it is the weights <em>from</em> the context units into the hidden layer that are learned, alongside the input-to-hidden weights.</p>
+        <div class="cite">Elman, J. L. (1990). "Finding Structure in Time." <em>Cognitive Science</em>, 14(2), 179–211. The network was trained on tasks including letter-in-word prediction and a simplified sentence-generation grammar, and Elman showed via cluster analysis that the hidden layer's internal representations organized themselves by grammatical category and semantic similarity — without ever being told what a "noun" or "verb" was.</div>
+      </div>
+
+      <div class="stage-frame">
+        <div class="stage-label">Elman (1990), Figure 2 — recreated</div>
+        <svg id="elman-svg" viewBox="0 0 480 420" width="100%" style="overflow:visible;"></svg>
+        <div class="controls">
+          <button class="btn primary" id="elman-play">▶ Animate one timestep</button>
+          <button class="btn" id="elman-reset">Reset</button>
+        </div>
+        <p style="font-size:0.78rem; color:var(--paper-faint); margin-top:14px; max-width:100%;">Watch the hidden layer's activation get <span style="color:var(--teal)">copied</span> into the context layer, where it will be read back in as input at the <em>next</em> timestep — this copy operation is the entire mechanism of recurrence.</p>
+      </div>
+    </div>
+
+    <div class="reveal" style="margin-top:56px;">
+      <h3>What made this radical in 1990</h3>
+      <div class="two-col">
+        <div class="panel">
+          <h4>Before Elman</h4>
+          <p style="font-size:0.92rem;">NETtalk and similar models used fixed sliding windows of input — e.g., 7 characters at a time — with no persistent internal state. The network had amnesia between windows; any dependency longer than the window simply could not be represented.</p>
+        </div>
+        <div class="panel" style="border-color:var(--gold-dim);">
+          <h4 style="color:var(--gold);">After Elman</h4>
+          <p style="font-size:0.92rem;">The context layer gives the network an internal state that, in principle, can carry information indefinitely far back — limited not by architecture but by what training can actually teach the weights to preserve (a limitation we will derive precisely in Section 06).</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="reveal" style="margin-top:48px;" class="panel">
+      <div class="panel glow">
+        <h4 style="color:var(--gold);">A note on terminology</h4>
+        <p style="font-size:0.92rem;">Elman's "context units" are mathematically identical to what we now universally call the <strong style="color:var(--paper)">hidden state</strong> <span style="font-family:var(--mono); color:var(--teal)">h<sub>t</sub></span> of a vanilla RNN. Modern notation collapses the context layer and hidden layer into a single recurrence, which is what we use from Section 02 onward — but it is the same idea Elman described in 1990, just written more compactly.</p>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ══════════════════════════════ 02 — ARCHITECTURE ══════════════════════════════ -->
+<section class="section" id="architecture">
+  <div class="section-inner">
+    <div class="section-head reveal">
+      <div class="eyebrow"><span class="num">02</span> Anatomy</div>
+      <h2>Anatomy of the Vanilla RNN Cell</h2>
+      <p class="lede">Modern notation describes the same Elman mechanism with three weight matrices, two biases, and one nonlinearity, applied identically at every timestep.</p>
+    </div>
+
+    <div class="two-col reveal">
+      <div>
+        <h3>The parameters</h3>
+        <p>A vanilla RNN with input dimension <span style="font-family:var(--mono);color:var(--teal)">d</span>, hidden dimension <span style="font-family:var(--mono);color:var(--teal)">h</span>, and output dimension <span style="font-family:var(--mono);color:var(--teal)">o</span> owns exactly five learnable tensors. These are <strong style="color:var(--paper)">shared across every timestep</strong> — this weight-sharing is what lets the same cell process sequences of any length.</p>
+
+        <table class="data-table">
+          <tr><th>Parameter</th><th>Shape</th><th>Role</th></tr>
+          <tr><td class="hl">W<sub>xh</sub></td><td>h × d</td><td>input → hidden</td></tr>
+          <tr><td class="hl">W<sub>hh</sub></td><td>h × h</td><td>hidden(t−1) → hidden(t), the recurrent weight</td></tr>
+          <tr><td class="hl">W<sub>hy</sub></td><td>o × h</td><td>hidden → output</td></tr>
+          <tr><td class="hl">b<sub>h</sub></td><td>h × 1</td><td>hidden bias</td></tr>
+          <tr><td class="hl">b<sub>y</sub></td><td>o × 1</td><td>output bias</td></tr>
+        </table>
+        <p class="sidenote" style="margin-top:18px;">Total parameter count: <strong>h(d + h + 1) + o(h + 1)</strong>. Notice this count does <em>not</em> depend on sequence length T — a 5-word sentence and a 5,000-word document use the exact same five tensors.</p>
+      </div>
+
+      <div class="stage-frame">
+        <div class="stage-label">Single cell, expanded</div>
+        <svg id="cell-svg" viewBox="0 0 460 380" width="100%"></svg>
+        <div class="legend-row">
+          <span><span class="sw" style="background:var(--gold);"></span> learned weight</span>
+          <span><span class="sw" style="background:var(--teal);"></span> activation / data</span>
+          <span><span class="sw" style="background:var(--rose);"></span> nonlinearity</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="reveal" style="margin-top:56px;">
+      <h3>The two governing equations</h3>
+      <p>Every vanilla RNN, regardless of task, computes these two equations at every timestep <span style="font-family:var(--mono);color:var(--teal)">t = 1 … T</span>:</p>
+
+      <div class="eq-block">
+        <div class="eq-line"><span class="x">h<sub>t</sub></span> <span class="op">=</span> <span class="fn">tanh</span><span class="op">(</span><span class="w">W<sub>xh</sub></span><span class="x">x<sub>t</sub></span> <span class="op">+</span> <span class="w">W<sub>hh</sub></span><span class="x">h<sub>t−1</sub></span> <span class="op">+</span> <span class="w">b<sub>h</sub></span><span class="op">)</span></div>
+        <div class="eq-comment">the hidden state update — this is the recurrence</div>
+        <div class="eq-line"><span class="x">y<sub>t</sub></span> <span class="op">=</span> <span class="fn">softmax</span><span class="op">(</span><span class="w">W<sub>hy</sub></span><span class="x">h<sub>t</sub></span> <span class="op">+</span> <span class="w">b<sub>y</sub></span><span class="op">)</span></div>
+        <div class="eq-comment">the (optional, task-dependent) output at this timestep</div>
+      </div>
+
+      <p>The hidden state equation has a clean interpretation: <span style="font-family:var(--mono);color:var(--gold)">W<sub>xh</sub>x<sub>t</sub></span> asks "what does the current input tell us," <span style="font-family:var(--mono);color:var(--gold)">W<sub>hh</sub>h<sub>t−1</sub></span> asks "what did we already know," and the sum, squashed through <span style="font-family:var(--mono);color:var(--rose)">tanh</span>, produces an updated belief bounded in <span style="font-family:var(--mono)">(−1, 1)</span> in every dimension.</p>
+    </div>
+
+    <div class="reveal" style="margin-top:48px;">
+      <h3>Why <span style="font-family:var(--serif); font-style:italic;">tanh</span>, specifically?</h3>
+      <div class="two-col">
+        <div>
+          <p>Three properties matter for the recurrent weight specifically:</p>
+          <p style="margin-top:10px;"><strong style="color:var(--paper)">1. Zero-centered output.</strong> Unlike sigmoid, <span style="font-family:var(--mono)">tanh</span> outputs span <span style="font-family:var(--mono)">(−1, 1)</span> symmetrically around zero, which keeps the hidden state's mean activation near zero across timesteps and empirically improves gradient flow during early training.</p>
+          <p style="margin-top:10px;"><strong style="color:var(--paper)">2. Bounded range.</strong> Because the same weight matrix W<sub>hh</sub> is applied repeatedly, an unbounded activation (like raw linear or ReLU) can cause the hidden state's magnitude to grow without bound across long sequences. <span style="font-family:var(--mono)">tanh</span> caps every dimension at ±1, which is part of why early RNN research converged on it before ReLU variants were explored later.</p>
+          <p style="margin-top:10px;"><strong style="color:var(--paper)">3. Smooth, differentiable everywhere.</strong> Its derivative <span style="font-family:var(--mono)">1 − tanh²(z)</span> is well-behaved, which we will use directly in Section 05.</p>
+        </div>
+        <div class="stage-frame">
+          <div class="stage-label">tanh and its derivative</div>
+          <svg id="tanh-svg" viewBox="0 0 420 280" width="100%"></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ 03 — FORWARD PASS ══════════════════════════════ -->
+<section class="section" id="forward">
+  <div class="section-inner">
+    <div class="section-head reveal">
+      <div class="eyebrow"><span class="num">03</span> Computation</div>
+      <h2>The Forward Pass, By Hand</h2>
+      <p class="lede">Abstractions hide arithmetic. Let's not hide it — below is a complete, numeric forward pass through a 3-timestep sequence, with every matrix multiplication shown.</p>
+    </div>
+
+    <div class="reveal">
+      <p>Consider a toy RNN with input dimension <span style="font-family:var(--mono);color:var(--teal)">d = 2</span>, hidden dimension <span style="font-family:var(--mono);color:var(--teal)">h = 2</span>, processing a 3-step sequence <span style="font-family:var(--mono);color:var(--teal)">x₁, x₂, x₃</span>. We fix small, simple weights so every number is checkable by hand:</p>
+
+      <div class="eq-block">
+        <div class="eq-line"><span class="w">W<sub>xh</sub></span> <span class="op">=</span> <span class="op">[[0.5, −0.3], [0.1, 0.8]]</span> &nbsp;&nbsp; <span class="w">W<sub>hh</sub></span> <span class="op">=</span> <span class="op">[[0.2, 0.4], [−0.1, 0.3]]</span> &nbsp;&nbsp; <span class="w">b<sub>h</sub></span> <span class="op">=</span> <span class="op">[0, 0]</span></div>
+      </div>
+
+      <p>We initialize <span style="font-family:var(--mono);color:var(--teal)">h₀ = [0, 0]</span> (the network starts with "no memory"), and step through inputs <span style="font-family:var(--mono);color:var(--teal)">x₁ = [1, 0]</span>, <span style="font-family:var(--mono);color:var(--teal)">x₂ = [0, 1]</span>, <span style="font-family:var(--mono);color:var(--teal)">x₃ = [1, 1]</span>.</p>
+    </div>
+
+    <div class="reveal stage-frame" style="margin-top:32px;">
+      <div class="stage-label">Interactive forward pass</div>
+      <div id="fwd-stepper"></div>
+      <div class="controls">
+        <button class="btn" id="fwd-prev">← Previous</button>
+        <button class="btn primary" id="fwd-next">Next step →</button>
+        <button class="btn" id="fwd-auto">▶ Auto-play</button>
+        <button class="btn" id="fwd-reset">Reset</button>
+      </div>
+    </div>
+
+    <div class="reveal" style="margin-top:48px;">
+      <h3>Reading the unrolled computation graph</h3>
+      <p>Stitching all three steps together gives the full unrolled graph below. This is the same network applied three times — notice the weight matrices (gold) are <em>identical</em> at every step, while the hidden states and outputs (teal) are different at every step because the input changes.</p>
+    </div>
+
+    <div class="stage-frame reveal" style="margin-top:20px;">
+      <div class="stage-label">Unrolled computation graph, t = 1 → 3</div>
+      <svg id="unroll-svg" viewBox="0 0 1080 320" width="100%"></svg>
+    </div>
+
+    <div class="reveal" style="margin-top:40px;">
+      <div class="panel">
+        <h4 style="color:var(--gold);">A subtlety worth sitting with</h4>
+        <p style="font-size:0.92rem;">At t=1, the term <span style="font-family:var(--mono);color:var(--gold)">W<sub>hh</sub>h₀</span> contributes <em>nothing</em> numerically (since h₀ = 0), so h₁ is determined purely by x₁. But at t=2, h₁ is non-zero, so <span style="font-family:var(--mono);color:var(--gold)">W<sub>hh</sub>h₁</span> genuinely blends in the past. By t=3, h₃ depends on x₃, x₂, <em>and</em> x₁, transitively, through the chain h₃ ← h₂ ← h₁. This transitive dependency — and how far back it actually reaches in practice — is precisely the subject of Section 06.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ 04 — LOSS ══════════════════════════════ -->
+<section class="section" id="loss">
+  <div class="section-inner">
+    <div class="section-head reveal">
+      <div class="eyebrow"><span class="num">04</span> Objective</div>
+      <h2>Loss Functions Over Sequences</h2>
+      <p class="lede">Before we can derive backpropagation, we need something to differentiate. How we define loss over a sequence depends entirely on the task topology.</p>
+    </div>
+
+    <div class="two-col reveal">
+      <div class="panel">
+        <h4>Many-to-one</h4>
+        <p style="font-size:0.92rem;">Only the <em>final</em> hidden state produces an output (e.g., sentiment classification). The loss is a single cross-entropy term:</p>
+        <div class="eq-block">
+          <div class="eq-line"><span class="x">L</span> <span class="op">=</span> <span class="op">−</span><span class="op">∑</span><sub>k</sub> <span class="x">y<sub>T,k</sub><sup>true</sup></span> <span class="fn">log</span><span class="op">(</span><span class="x">ŷ<sub>T,k</sub></span><span class="op">)</span></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h4>Many-to-many</h4>
+        <p style="font-size:0.92rem;">Every timestep produces an output (e.g., character generation, NER). The total loss is the <em>sum</em> (or mean) of per-timestep losses:</p>
+        <div class="eq-block">
+          <div class="eq-line"><span class="x">L</span> <span class="op">=</span> <span class="op">∑</span><sub>t=1</sub><sup>T</sup> <span class="x">L<sub>t</sub></span> <span class="op">=</span> <span class="op">∑</span><sub>t=1</sub><sup>T</sup> <span class="op">−</span><span class="op">∑</span><sub>k</sub> <span class="x">y<sub>t,k</sub><sup>true</sup></span> <span class="fn">log</span><span class="op">(</span><span class="x">ŷ<sub>t,k</sub></span><span class="op">)</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="reveal" style="margin-top:40px;">
+      <h3>Cross-entropy, unpacked</h3>
+      <p>For a single timestep with a true one-hot label vector <span style="font-family:var(--mono);color:var(--teal)">y<sup>true</sup></span> (1 at the correct class, 0 elsewhere) and predicted probabilities <span style="font-family:var(--mono);color:var(--teal)">ŷ</span> from softmax, the sum collapses to a single term — minus the log probability the model assigned to the correct class:</p>
+      <div class="eq-block">
+        <div class="eq-line"><span class="x">L<sub>t</sub></span> <span class="op">=</span> <span class="op">−</span><span class="fn">log</span><span class="op">(</span><span class="x">ŷ<sub>t, correct class</sub></span><span class="op">)</span></div>
+        <div class="eq-comment">if the model assigns 95% probability to the correct class, L = −log(0.95) ≈ 0.051 (small, good). If it assigns 5%, L = −log(0.05) ≈ 2.996 (large, bad).</div>
+      </div>
+    </div>
+
+    <div class="two-col reveal" style="margin-top:40px; align-items:center;">
+      <div class="stage-frame">
+        <div class="stage-label">−log(p) as confidence drops</div>
+        <svg id="logloss-svg" viewBox="0 0 420 280" width="100%"></svg>
+      </div>
+      <div>
+        <h3>Why this loss shape matters for training</h3>
+        <p>Cross-entropy punishes confident wrong answers far more harshly than it rewards confident right answers helps — the curve on the left is steep near <span style="font-family:var(--mono)">p=0</span> and flat near <span style="font-family:var(--mono)">p=1</span>. This asymmetry is what drives the gradient signal: a model that is very wrong gets a very large gradient pushing it to correct course, while a model that is already confident and correct receives almost no gradient at all.</p>
+        <p style="margin-top:10px;">This loss is exactly what we differentiate in the next section — its gradient with respect to the softmax logits has a famously clean form that we'll derive explicitly.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ 05 — BPTT ══════════════════════════════ -->
+<section class="section" id="bptt">
+  <div class="section-inner">
+    <div class="section-head reveal">
+      <div class="eyebrow"><span class="num">05</span> Differentiation</div>
+      <h2>Backpropagation Through Time, Derived</h2>
+      <p class="lede">This is the section that separates "I've seen an RNN diagram" from "I understand why RNNs are hard to train." We derive every gradient from scratch, term by term.</p>
+    </div>
+
+    <div class="reveal">
+      <h3>Step 1 — The output gradient (softmax + cross-entropy)</h3>
+      <p>Define the pre-softmax logits as <span style="font-family:var(--mono);color:var(--teal)">z<sub>t</sub> = W<sub>hy</sub>h<sub>t</sub> + b<sub>y</sub></span>, so <span style="font-family:var(--mono);color:var(--teal)">ŷ<sub>t</sub> = softmax(z<sub>t</sub>)</span>. A classical and remarkably clean result is that the gradient of cross-entropy loss with respect to the logits is simply the predicted distribution minus the true one-hot distribution:</p>
+      <div class="eq-block">
+        <div class="eq-line"><span class="op">∂L<sub>t</sub> / ∂z<sub>t</sub></span> <span class="op">=</span> <span class="x">ŷ<sub>t</sub></span> <span class="op">−</span> <span class="x">y<sub>t</sub><sup>true</sup></span></div>
+        <div class="eq-comment">e.g. if true class is index 2 of 3, and ŷ = [0.1, 0.1, 0.8], this gradient is [0.1, 0.1, −0.2] — the model needs to push class-3's probability up and the others down.</div>
+      </div>
+    </div>
+
+    <div class="reveal" style="margin-top:36px;">
+      <h3>Step 2 — Gradients into W<sub>hy</sub> and b<sub>y</sub></h3>
+      <p>Since <span style="font-family:var(--mono);color:var(--teal)">z<sub>t</sub></span> is a simple affine function of <span style="font-family:var(--mono);color:var(--teal)">h<sub>t</sub></span>, the chain rule gives:</p>
+      <div class="eq-block">
+        <div class="eq-line"><span class="op">∂L<sub>t</sub> / ∂W<sub>hy</sub></span> <span class="op">=</span> <span class="op">(</span><span class="x">ŷ<sub>t</sub></span> <span class="op">−</span> <span class="x">y<sub>t</sub><sup>true</sup></span><span class="op">)</span> <span class="x">h<sub>t</sub><sup>⊤</sup></span></div>
+        <div class="eq-line"><span class="op">∂L<sub>t</sub> / ∂b<sub>y</sub></span> <span class="op">=</span> <span class="x">ŷ<sub>t</sub></span> <span class="op">−</span> <span class="x">y<sub>t</sub><sup>true</sup></span></div>
+      </div>
+      <p>These are "local" gradients — they only depend on quantities at timestep t, and accumulate independently for every t. The interesting part — the part that makes RNNs different from feedforward nets — is what happens next.</p>
+    </div>
+
+    <div class="reveal" style="margin-top:36px;">
+      <h3>Step 3 — The gradient that flows backward through the hidden states</h3>
+      <p>Here is the crux. <span style="font-family:var(--mono);color:var(--teal)">h<sub>t</sub></span> influences the loss two ways: directly, through <span style="font-family:var(--mono);color:var(--teal)">y<sub>t</sub></span>, <em>and</em> indirectly, through every future hidden state <span style="font-family:var(--mono);color:var(--teal)">h<sub>t+1</sub>, h<sub>t+2</sub>, …</span> that it feeds into. We define the total gradient flowing into h<sub>t</sub> as <span style="font-family:var(--mono);color:var(--gold)">δ<sub>t</sub> = ∂L/∂h<sub>t</sub></span>, and it satisfies a backward recursion:</p>
+      <div class="eq-block">
+        <div class="eq-line"><span class="w">δ<sub>t</sub></span> <span class="op">=</span> <span class="op">(</span><span class="w">W<sub>hy</sub><sup>⊤</sup></span><span class="op">(</span><span class="x">ŷ<sub>t</sub></span><span class="op">−</span><span class="x">y<sub>t</sub><sup>true</sup></span><span class="op">)</span> <span class="op">+</span> <span class="w">W<sub>hh</sub><sup>⊤</sup></span> <span class="w">δ<sub>t+1</sub></span> <span class="op">⊙</span> <span class="op">(</span><span class="op">1 −</span> <span class="x">h<sub>t+1</sub></span><span class="op">²</span><span class="op">)</span><span class="op">)</span></div>
+        <div class="eq-comment">⊙ denotes elementwise (Hadamard) product. This recursion runs BACKWARD: t = T, T−1, …, 1.</div>
+      </div>
+      <p>Read this carefully — it is the single most important equation on this page. The gradient at time t is the sum of (a) the direct error from this timestep's own output, plus (b) the gradient from the <em>next</em> timestep, pulled backward through the recurrent weight <span style="font-family:var(--mono);color:var(--gold)">W<sub>hh</sub><sup>⊤</sup></span> and the local derivative of <span style="font-family:var(--mono)">tanh</span> at <span style="font-family:var(--mono);color:var(--teal)">h<sub>t+1</sub></span>.</p>
+    </div>
+
+    <div class="stage-frame reveal" style="margin-top:32px;">
+      <div class="stage-label">Backward pass, animated</div>
+      <svg id="bptt-svg" viewBox="0 0 1080 360" width="100%"></svg>
+      <div class="controls">
+        <button class="btn primary" id="bptt-play">▶ Play backward pass</button>
+        <button class="btn" id="bptt-reset">Reset</button>
+      </div>
+      <p style="font-size:0.8rem; color:var(--paper-faint); margin-top:16px;">Notice the direction: gradient computation starts at <span style="color:var(--gold)">t=3</span> and flows <em>backward</em> to <span style="color:var(--gold)">t=1</span> — the opposite direction of the forward pass. This is literally what "backpropagation through time" names.</p>
+    </div>
+
+    <div class="reveal" style="margin-top:36px;">
+      <h3>Step 4 — Accumulating the weight gradients</h3>
+      <p>Because <span style="font-family:var(--mono);color:var(--gold)">W<sub>xh</sub></span> and <span style="font-family:var(--mono);color:var(--gold)">W<sub>hh</sub></span> are <em>shared</em> across all timesteps, their total gradient is a <strong style="color:var(--paper)">sum over every timestep's contribution</strong> — this is the key structural difference from a normal feedforward network, where each layer has its own independent weights:</p>
+      <div class="eq-block">
+        <div class="eq-line"><span class="op">∂L / ∂W<sub>hh</sub></span> <span class="op">=</span> <span class="op">∑</span><sub>t=1</sub><sup>T</sup> <span class="op">(</span><span class="w">δ<sub>t</sub></span> <span class="op">⊙</span> <span class="op">(</span><span class="op">1−</span><span class="x">h<sub>t</sub></span><span class="op">²</span><span class="op">)</span><span class="op">)</span> <span class="x">h<sub>t−1</sub><sup>⊤</sup></span></div>
+        <div class="eq-line"><span class="op">∂L / ∂W<sub>xh</sub></span> <span class="op">=</span> <span class="op">∑</span><sub>t=1</sub><sup>T</sup> <span class="op">(</span><span class="w">δ<sub>t</sub></span> <span class="op">⊙</span> <span class="op">(</span><span class="op">1−</span><span class="x">h<sub>t</sub></span><span class="op">²</span><span class="op">)</span><span class="op">)</span> <span class="x">x<sub>t</sub><sup>⊤</sup></span></div>
+        <div class="eq-comment">every timestep "votes" on how W_hh and W_xh should change — the final gradient is the sum of all T votes.</div>
+      </div>
+      <p>This summation is precisely why training RNNs on long sequences is expensive: computing <span style="font-family:var(--mono)">δ<sub>t</sub></span> for every t requires the full backward recursion, and the memory cost of storing every intermediate <span style="font-family:var(--mono)">h<sub>t</sub></span> for the backward pass grows linearly with sequence length T.</p>
+    </div>
+
+    <div class="reveal panel glow" style="margin-top:40px;">
+      <h4 style="color:var(--gold);">The full algorithm, summarized</h4>
+      <ol style="color:#c7c5bc; font-size:0.92rem; padding-left:20px; line-height:2;">
+        <li><strong style="color:var(--paper)">Forward pass:</strong> compute and <em>store</em> h<sub>1</sub>, h<sub>2</sub>, …, h<sub>T</sub> and ŷ<sub>1</sub>, …, ŷ<sub>T</sub>.</li>
+        <li><strong style="color:var(--paper)">Initialize:</strong> δ<sub>T+1</sub> = 0 (no future beyond the last timestep).</li>
+        <li><strong style="color:var(--paper)">Backward pass:</strong> for t = T down to 1, compute δ<sub>t</sub> using the recursion above, then accumulate gradients into ∂L/∂W<sub>hh</sub>, ∂L/∂W<sub>xh</sub>, ∂L/∂W<sub>hy</sub>, ∂L/∂b<sub>h</sub>, ∂L/∂b<sub>y</sub>.</li>
+        <li><strong style="color:var(--paper)">Update:</strong> apply gradient descent (or Adam, etc.) using the accumulated gradients.</li>
+      </ol>
+    </div>
+
+  </div>
+</section>
+
+<!-- ══════════════════════════════ 06 — VANISHING GRADIENT ══════════════════════════════ -->
+<section class="section" id="vanishing">
+  <div class="section-inner">
+    <div class="section-head reveal">
+      <div class="eyebrow"><span class="num">06</span> Limitation</div>
+      <h2>Why Gradients Vanish (and Sometimes Explode)</h2>
+      <p class="lede">The recursion we just derived contains, inside it, the exact mathematical reason vanilla RNNs cannot learn long-range dependencies. Let's unroll it.</p>
+    </div>
+
+    <div class="reveal">
+      <h3>Unrolling the recursion across k steps</h3>
+      <p>Applying the δ<sub>t</sub> recursion from Section 05 repeatedly, the gradient flowing from timestep t back to an earlier timestep t−k can be written as a <strong style="color:var(--paper)">product of k Jacobian terms</strong>:</p>
+      <div class="eq-block">
+        <div class="eq-line"><span class="op">∂h<sub>t</sub> / ∂h<sub>t−k</sub></span> <span class="op">=</span> <span class="op">∏</span><sub>i=t−k+1</sub><sup>t</sup> <span class="op">∂h<sub>i</sub> / ∂h<sub>i−1</sub></span> <span class="op">=</span> <span class="op">∏</span><sub>i=t−k+1</sub><sup>t</sup> <span class="w">W<sub>hh</sub><sup>⊤</sup></span> <span class="fn">diag</span><span class="op">(</span><span class="op">1−</span><span class="x">h<sub>i</sub></span><span class="op">²</span><span class="op">)</span></div>
+        <div class="eq-comment">a product of k matrices, each ≤ ‖W_hh‖ · 1 in spectral norm (since tanh'(z) ∈ (0,1])</div>
+      </div>
+      <p>Here is the entire problem in one observation: this is a product of <span style="font-family:var(--mono);color:var(--teal)">k</span> matrices. If the dominant eigenvalue of <span style="font-family:var(--mono);color:var(--gold)">W<sub>hh</sub></span> (scaled by the tanh derivative, which is always ≤ 1) has magnitude <strong>less than 1</strong>, the product shrinks <strong>exponentially</strong> as k grows. If it has magnitude <strong>greater than 1</strong>, the product grows exponentially instead.</p>
+    </div>
+
+    <div class="two-col reveal" style="margin-top:36px; align-items:start;">
+      <div class="panel" style="border-color:#3d3531;">
+        <h4 style="color:var(--bad);">Case: ‖W<sub>hh</sub>‖ &lt; 1 → Vanishing</h4>
+        <p style="font-size:0.92rem;">Each multiplication shrinks the gradient slightly. After enough steps, the gradient contribution from a distant timestep becomes numerically indistinguishable from zero — the network literally cannot tell that something 50 steps ago mattered, because no gradient signal survives to teach it so.</p>
+      </div>
+      <div class="panel" style="border-color:#3d3531;">
+        <h4 style="color:#e3a85a;">Case: ‖W<sub>hh</sub>‖ &gt; 1 → Exploding</h4>
+        <p style="font-size:0.92rem;">Each multiplication amplifies the gradient. The result can overflow to NaN within a handful of steps, causing catastrophic, unstable weight updates. This case is, ironically, the easier of the two to fix in practice.</p>
+      </div>
+    </div>
+
+    <div class="stage-frame reveal" style="margin-top:36px;">
+      <div class="stage-label">Interactive: gradient magnitude vs. sequence distance</div>
+      <svg id="vanish-svg" viewBox="0 0 880 340" width="100%"></svg>
+      <div class="controls">
+        <span style="font-family:var(--mono); font-size:11px; color:var(--paper-dim); align-self:center;">‖W<sub>hh</sub>‖ ≈</span>
+        <button class="btn" data-norm="0.5">0.5 (vanish fast)</button>
+        <button class="btn active" data-norm="0.9">0.9 (vanish)</button>
+        <button class="btn" data-norm="1.0">1.0 (stable)</button>
+        <button class="btn" data-norm="1.1">1.1 (explode)</button>
+        <button class="btn" data-norm="1.3">1.3 (explode fast)</button>
+      </div>
+      <p style="font-size:0.8rem; color:var(--paper-faint); margin-top:14px;">This is exactly the term <span style="font-family:var(--mono);">‖W<sub>hh</sub>‖<sup>k</sup></span> plotted against distance k. Even a norm as close to 1 as 0.9 reduces the gradient to under 1% of its original magnitude by k≈44 steps — meaning, in practice, a vanilla RNN's effective memory horizon is often well under 20–30 timesteps for natural data.</p>
+    </div>
+
+    <div class="reveal" style="margin-top:40px;">
+      <h3>The two practical fixes</h3>
+      <div class="two-col">
+        <div class="panel">
+          <h4>Gradient clipping (fixes exploding)</h4>
+          <p style="font-size:0.92rem;">A simple rescaling rule applied during training: if the gradient's global norm exceeds a threshold <span style="font-family:var(--mono)">τ</span>, scale the entire gradient vector down to have norm <span style="font-family:var(--mono)">τ</span>:</p>
+          <div class="eq-block" style="margin:14px 0 0;">
+            <div class="eq-line" style="font-size:0.82rem;"><span class="x">g</span> <span class="op">←</span> <span class="x">g</span> <span class="op">·</span> <span class="fn">min</span><span class="op">(1, τ / ‖g‖)</span></div>
+          </div>
+        </div>
+        <div class="panel" style="border-color:var(--teal-dim);">
+          <h4 style="color:var(--teal);">Gated architectures (fixes vanishing)</h4>
+          <p style="font-size:0.92rem;">Clipping cannot rescue a gradient that has already vanished to ~0 — there's nothing left to clip. The structural fix is LSTM/GRU: instead of repeated <em>multiplication</em> through W<sub>hh</sub>, a gated cell state is updated <em>additively</em>, so the backward path can preserve gradient magnitude across hundreds of steps. This is covered briefly at the end of this page as the natural "next chapter."</p>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ══════════════════════════════ 07 — SENTIMENT EXAMPLE ══════════════════════════════ -->
+<section class="section" id="sentiment">
+  <div class="section-inner">
+    <div class="section-head reveal">
+      <div class="eyebrow"><span class="num">07</span> Worked Example · Many-to-One</div>
+      <h2>Complete Walkthrough: Sentiment Classification</h2>
+      <p class="lede">We now apply every equation derived above to a concrete sentence, end to end — tokenization, embeddings, the full recurrence, the softmax output, the loss, and a gradient step.</p>
+    </div>
+
+    <div class="reveal">
+      <h3>The task and the sentence</h3>
+      <p>Classify <span style="font-family:var(--mono); color:var(--gold);">"the movie was great"</span> into one of <span style="font-family:var(--mono);color:var(--teal)">{negative, neutral, positive}</span>. This is a many-to-one architecture: 4 words go in, 1 label comes out, using only the final hidden state h<sub>4</sub>.</p>
+    </div>
+
+    <div class="reveal" style="margin-top:30px;">
+      <h4>Stage A — Tokenization &amp; embedding lookup</h4>
+      <p>Each word is mapped to an integer index via a vocabulary, then to a dense embedding vector via a learned embedding matrix <span style="font-family:var(--mono);color:var(--gold)">E ∈ ℝ<sup>|V|×d</sup></span>. We use toy <span style="font-family:var(--mono);color:var(--teal)">d=2</span> embeddings for hand-checkable arithmetic; real systems use d=100–1024.</p>
+      <table class="data-table">
+        <tr><th>Word</th><th>Vocab idx</th><th>Embedding (d=2)</th></tr>
+        <tr><td class="hl">the</td><td>14</td><td>[0.10, 0.05]</td></tr>
+        <tr><td class="hl">movie</td><td>87</td><td>[0.30, 0.20]</td></tr>
+        <tr><td class="hl">was</td><td>23</td><td>[0.05, 0.10]</td></tr>
+        <tr><td class="hl">great</td><td>302</td><td>[0.80, 0.75]</td></tr>
+      </table>
+      <p class="sidenote" style="margin-top:14px;">Notice "great" has a large embedding magnitude in both dimensions relative to function words like "the" / "was" — in a trained model, this emerges automatically because sentiment-bearing words need to push the hidden state further to influence the final classification.</p>
+    </div>
+
+    <div class="stage-frame reveal" style="margin-top:32px;">
+      <div class="stage-label">Stage B — recurrence, animated step by step</div>
+      <div id="sent-stepper"></div>
+      <div class="controls">
+        <button class="btn" id="sent-prev">← Previous</button>
+        <button class="btn primary" id="sent-next">Next →</button>
+        <button class="btn" id="sent-auto">▶ Auto-play</button>
+        <button class="btn" id="sent-reset">Reset</button>
+      </div>
+    </div>
+
+    <div class="reveal" style="margin-top:36px;">
+      <h4>Stage C — final classification</h4>
+      <p>The final hidden state <span style="font-family:var(--mono);color:var(--teal)">h<sub>4</sub></span> — which has now been influenced, transitively, by all four words — is projected to 3 logits via <span style="font-family:var(--mono);color:var(--gold)">W<sub>hy</sub></span>, then passed through softmax:</p>
+    </div>
+
+    <div class="two-col reveal" style="margin-top:20px; align-items:start;">
+      <div class="stage-frame">
+        <div class="stage-label">Softmax output distribution</div>
+        <svg id="sent-softmax-svg" viewBox="0 0 380 280" width="100%"></svg>
+      </div>
+      <div>
+        <div class="eq-block">
+          <div class="eq-line"><span class="x">z</span> <span class="op">=</span> <span class="w">W<sub>hy</sub></span><span class="x">h<sub>4</sub></span> <span class="op">+</span> <span class="w">b<sub>y</sub></span> <span class="op">=</span> <span class="op">[−1.42, 0.18, 2.31]</span></div>
+          <div class="eq-line"><span class="x">ŷ</span> <span class="op">=</span> <span class="fn">softmax</span><span class="op">(z)</span> <span class="op">=</span> <span class="op">[0.018, 0.089, 0.893]</span></div>
+        </div>
+        <table class="data-table" style="margin-top:6px;">
+          <tr><th>Class</th><th>Logit</th><th>Probability</th></tr>
+          <tr><td class="hl">Negative</td><td>−1.42</td><td>1.8%</td></tr>
+          <tr><td class="hl">Neutral</td><td>0.18</td><td>8.9%</td></tr>
+          <tr><td class="hl" style="color:var(--good);">Positive</td><td>2.31</td><td style="color:var(--good);font-weight:700;">89.3%</td></tr>
+        </table>
+        <p style="margin-top:16px; font-size:0.92rem;">If the true label is <span style="color:var(--good);">positive</span> (one-hot <span style="font-family:var(--mono)">[0,0,1]</span>), the cross-entropy loss is:</p>
+        <div class="eq-block">
+          <div class="eq-line"><span class="x">L</span> <span class="op">=</span> <span class="op">−log(0.893)</span> <span class="op">=</span> <span class="op">0.113</span></div>
+        </div>
+        <p style="font-size:0.85rem; color:var(--paper-faint);">A small loss — the model was already fairly confident and correct, so the gradient pushing further updates will be modest (recall the steep-then-flat shape of −log(p) from Section 04).</p>
+      </div>
+    </div>
+
+    <div class="reveal" style="margin-top:40px;">
+      <h4>Stage D — what the gradient actually updates</h4>
+      <p>Applying Section 05's recursion: the output gradient <span style="font-family:var(--mono);color:var(--gold)">ŷ − y<sup>true</sup> = [0.018, 0.089, −0.107]</span> flows back into <span style="font-family:var(--mono);color:var(--gold)">W<sub>hy</sub></span> directly, then back through <span style="font-family:var(--mono);color:var(--teal)">h<sub>4</sub> → h<sub>3</sub> → h<sub>2</sub> → h<sub>1</sub></span> via the δ<sub>t</sub> recursion, updating <span style="font-family:var(--mono);color:var(--gold)">W<sub>hh</sub></span> and <span style="font-family:var(--mono);color:var(--gold)">W<sub>xh</sub></span> at every step along the way. Because "great" appears at the <em>last</em> position, its gradient signal is the strongest and most direct — words earlier in the sentence receive a comparatively attenuated signal, a direct, concrete instance of the vanishing-gradient effect from Section 06, even over a sequence as short as 4 words.</p>
+    </div>
+
+    <div class="reveal panel glow" style="margin-top:32px;">
+      <h4 style="color:var(--gold);">Why position matters: a thought experiment</h4>
+      <p style="font-size:0.92rem;">Compare <span style="font-family:var(--mono);color:var(--gold)">"great movie, but the ending was confusing"</span> to <span style="font-family:var(--mono);color:var(--gold)">"the ending was confusing, but great movie"</span>. A vanilla RNN, due to the attenuation we just derived, will tend to weight the <em>later</em> sentiment word more heavily — meaning these two sentences, despite expressing essentially the same overall sentiment, can receive measurably different confidence scores. This recency bias is a well-documented, mathematically predictable property of vanilla RNNs, and a major motivation for bidirectional RNNs and, later, attention.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════ 08 — TEXT GEN EXAMPLE ══════════════════════════════ -->
+<section class="section" id="textgen">
+  <div class="section-inner">
+    <div class="section-head reveal">
+      <div class="eyebrow"><span class="num">08</span> Worked Example · One-to-Many</div>
+      <h2>Complete Walkthrough: Character-Level Generation</h2>
+      <p class="lede">Our second worked example flips the topology: one seed input, many generated outputs, each output fed back in as the next input — sampling from a probability distribution at every step.</p>
+    </div>
+
+    <div class="reveal">
+      <h3>The task</h3>
+      <p>Train a character-level RNN on a tiny corpus so that, given the seed string <span style="font-family:var(--mono); color:var(--gold);">"hel"</span>, it predicts the next character, then the next, then the next — generating <span style="font-family:var(--mono); color:var(--gold);">"hello"</span> one character at a time. Our toy vocabulary is just <span style="font-family:var(--mono);color:var(--teal)">{h, e, l, o, !}</span>, five characters, one-hot encoded.</p>
+    </div>
+
+    <div class="reveal" style="margin-top:30px;">
+      <h4>Stage A — one-hot encoding (no learned embedding needed at this scale)</h4>
+      <table class="data-table">
+        <tr><th>Char</th><th>One-hot (5-dim)</th></tr>
+        <tr><td class="hl">h</td><td>[1,0,0,0,0]</td></tr>
+        <tr><td class="hl">e</td><td>[0,1,0,0,0]</td></tr>
+        <tr><td class="hl">l</td><td>[0,0,1,0,0]</td></tr>
+        <tr><td class="hl">o</td><td>[0,0,0,1,0]</td></tr>
+        <tr><td class="hl">!</td><td>[0,0,0,0,1]</td></tr>
+      </table>
+    </div>
+
+    <div class="reveal" style="margin-top:32px;">
+      <h4>Stage B — training objective: next-character prediction</h4>
+      <p>The training pairs are constructed by shifting the string by one position — this is sometimes called <strong style="color:var(--paper)">teacher forcing</strong> during training, since the ground-truth previous character (not the model's own prediction) is fed in at each step:</p>
+      <div class="eq-block">
+        <div class="eq-line"><span class="op">input:</span>  <span class="x">h</span> <span class="x">e</span> <span class="x">l</span> <span class="x">l</span></div>
+        <div class="eq-line"><span class="op">target:</span> <span class="x">e</span> <span class="x">l</span> <span class="x">l</span> <span class="x">o</span></div>
+        <div class="eq-comment">at every position, the network is trained to predict the NEXT character in the string</div>
+      </div>
+    </div>
+
+    <div class="stage-frame reveal" style="margin-top:32px;">
+      <div class="stage-label">Stage C — generation, animated character by character</div>
+      <div id="gen-stepper"></div>
+      <div class="controls">
+        <button class="btn" id="gen-prev">← Previous</button>
+        <button class="btn primary" id="gen-next">Next →</button>
+        <button class="btn" id="gen-auto">▶ Auto-play</button>
+        <button class="btn" id="gen-reset">Reset</button>
+      </div>
+    </div>
+
+    <div class="reveal" style="margin-top:40px;">
+      <h4>Stage D — sampling vs. argmax, and the role of temperature</h4>
+      <p>At each step, the model produces a full probability distribution over the vocabulary, not a single answer. <strong style="color:var(--paper)">Argmax decoding</strong> always picks the highest-probability character — deterministic, but can get stuck in repetitive loops on longer generations. <strong style="color:var(--paper)">Sampling</strong> draws randomly according to the probabilities, optionally reshaped by a <strong style="color:var(--teal)">temperature</strong> parameter <span style="font-family:var(--mono)">τ</span> applied before softmax:</p>
+      <div class="eq-block">
+        <div class="eq-line"><span class="x">ŷ<sub>k</sub></span> <span class="op">=</span> <span class="fn">softmax</span><span class="op">(z<sub>k</sub> / τ)</span> <span class="op">=</span> <span class="x">exp(z<sub>k</sub>/τ)</span> <span class="op">/</span> <span class="op">∑<sub>j</sub> exp(z<sub>j</sub>/τ)</span></div>
+      </div>
+    </div>
+
+    <div class="two-col reveal" style="margin-top:20px; align-items:start;">
+      <div class="stage-frame">
+        <div class="stage-label">Temperature reshaping the distribution</div>
+        <svg id="temp-svg" viewBox="0 0 420 300" width="100%"></svg>
+        <div class="controls">
+          <button class="btn" data-temp="0.3">τ = 0.3 (sharp / safe)</button>
+          <button class="btn active" data-temp="1.0">τ = 1.0 (as-trained)</button>
+          <button class="btn" data-temp="2.0">τ = 2.0 (flat / creative)</button>
+        </div>
+      </div>
+      <div>
+        <p style="font-size:0.92rem;">As <span style="font-family:var(--mono)">τ → 0</span>, the distribution sharpens toward a one-hot spike on the single most likely character — generation becomes nearly deterministic and can repeat itself ("the the the the…"). As <span style="font-family:var(--mono)">τ → ∞</span>, the distribution flattens toward uniform — every character becomes nearly equally likely, and generation degenerates into noise.</p>
+        <p style="margin-top:10px; font-size:0.92rem;">In practice, τ between 0.7 and 1.0 is a common sweet spot: diverse enough to avoid repetition, sharp enough to stay coherent. This single scalar is one of the most consequential hyperparameters in any generative sequence model, RNN or Transformer alike.</p>
+      </div>
+    </div>
+
+    <div class="reveal panel glow" style="margin-top:40px;">
+      <h4 style="color:var(--gold);">Why this generalizes far beyond toy character models</h4>
+      <p style="font-size:0.92rem;">Replace single characters with subword tokens, swap the vanilla RNN cell for an LSTM or a Transformer decoder block, and this exact loop — predict a distribution, sample a token, feed it back in, repeat — is the autoregressive generation procedure underlying modern large language models. The architecture has changed; the underlying generative loop you just walked through, by hand, has not.</p>
+    </div>
+
+  </div>
+</section>
+
+<!-- ══════════════════════════════ 09 — SUMMARY ══════════════════════════════ -->
+<section class="section" id="summary">
+  <div class="section-inner">
+    <div class="section-head reveal">
+      <div class="eyebrow"><span class="num">09</span> Synthesis</div>
+      <h2>What We've Derived, and Where It Leads</h2>
+      <p class="lede">A complete chain, from a 1990 cognitive science paper to two fully numeric, fully differentiated examples.</p>
+    </div>
+
+    <div class="reveal">
+      <table class="data-table">
+        <tr><th>Section</th><th>Core idea</th><th>Key equation</th></tr>
+        <tr><td class="hl">01 · Elman</td><td>Context units copy the hidden layer back as input</td><td>h<sub>t</sub> available at t+1</td></tr>
+        <tr><td class="hl">02 · Architecture</td><td>5 shared tensors, applied at every timestep</td><td>W<sub>xh</sub>, W<sub>hh</sub>, W<sub>hy</sub>, b<sub>h</sub>, b<sub>y</sub></td></tr>
+        <tr><td class="hl">03 · Forward pass</td><td>Sequential application of the same cell</td><td>h<sub>t</sub> = tanh(W<sub>xh</sub>x<sub>t</sub> + W<sub>hh</sub>h<sub>t−1</sub> + b<sub>h</sub>)</td></tr>
+        <tr><td class="hl">04 · Loss</td><td>Cross-entropy, summed if many-to-many</td><td>L = −Σ y<sup>true</sup> log(ŷ)</td></tr>
+        <tr><td class="hl">05 · BPTT</td><td>Gradients flow backward through shared weights</td><td>δ<sub>t</sub> = W<sub>hy</sub><sup>⊤</sup>(ŷ<sub>t</sub>−y<sub>t</sub>) + W<sub>hh</sub><sup>⊤</sup>δ<sub>t+1</sub>⊙(1−h<sub>t+1</sub>²)</td></tr>
+        <tr><td class="hl">06 · Vanishing</td><td>k-step gradients are a product of k Jacobians</td><td>‖W<sub>hh</sub>‖<sup>k</sup> → 0 or → ∞</td></tr>
+        <tr><td class="hl">07 · Sentiment</td><td>Many-to-one: only the final h<sub>T</sub> is read</td><td>ŷ = softmax(W<sub>hy</sub>h<sub>T</sub>+b<sub>y</sub>)</td></tr>
+        <tr><td class="hl">08 · Generation</td><td>One-to-many: autoregressive sampling loop</td><td>x<sub>t+1</sub> ~ softmax(z<sub>t</sub>/τ)</td></tr>
+      </table>
+    </div>
+
+    <div class="reveal" style="margin-top:48px;">
+      <h3>Where to go next</h3>
+      <div class="two-col">
+        <div class="panel">
+          <h4>LSTM &amp; GRU</h4>
+          <p style="font-size:0.92rem;">Replace the single tanh update with gated cell state arithmetic — forget, input, and output gates — solving the vanishing-gradient problem derived in Section 06 by making the recurrence additive rather than purely multiplicative.</p>
+        </div>
+        <div class="panel">
+          <h4>Bidirectional RNNs</h4>
+          <p style="font-size:0.92rem;">Run two RNNs — one forward, one backward over the sequence — and concatenate their hidden states, directly addressing the recency bias derived in Section 07's thought experiment.</p>
+        </div>
+        <div class="panel">
+          <h4>Attention</h4>
+          <p style="font-size:0.92rem;">Instead of compressing the entire sequence into a single fixed-size h<sub>T</sub>, let the decoder look back at <em>all</em> encoder hidden states directly, weighted by relevance — the direct ancestor of the Transformer.</p>
+        </div>
+        <div class="panel">
+          <h4>Transformers</h4>
+          <p style="font-size:0.92rem;">Discard recurrence entirely in favor of self-attention, trading the sequential O(T) computation derived in Section 05 for full parallelism, at the cost of O(T²) attention computation.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="reveal cite" style="margin-top:48px; max-width:780px;">
+      Elman, J. L. (1990). Finding Structure in Time. <em>Cognitive Science</em>, 14(2), 179–211.<br>
+      Rumelhart, D. E., Hinton, G. E., &amp; Williams, R. J. (1986). Learning representations by back-propagating errors. <em>Nature</em>, 323(6088), 533–536.<br>
+      Werbos, P. J. (1990). Backpropagation through time: what it does and how to do it. <em>Proceedings of the IEEE</em>, 78(10), 1550–1560.<br>
+      Hochreiter, S., &amp; Schmidhuber, J. (1997). Long Short-Term Memory. <em>Neural Computation</em>, 9(8), 1735–1780.<br>
+      Bengio, Y., Simard, P., &amp; Frasconi, P. (1994). Learning long-term dependencies with gradient descent is difficult. <em>IEEE Transactions on Neural Networks</em>, 5(2), 157–166.
+    </div>
+  </div>
+</section>
+
+</div>
+</main>
+
+<footer>
+  <div class="section-inner">
+    <p>Built as a teaching reference for recurrent sequence models — every equation on this page was derived explicitly, not asserted.</p>
+    <p>All numeric examples use deliberately small toy dimensions so each computation can be verified by hand; production systems use the identical equations at far larger scale.</p>
+  </div>
+</footer>
+
+<script>
+/* ════════════════════════════ UTILITIES ════════════════════════════ */
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs={}, parent=null){
+  const e = document.createElementNS(NS, tag);
+  for(const k in attrs) e.setAttribute(k, attrs[k]);
+  if(parent) parent.appendChild(e);
+  return e;
+}
+function text(x,y,str,attrs={}){
+  const t = el('text', Object.assign({x,y, 'font-family':'JetBrains Mono, monospace'}, attrs));
+  t.textContent = str;
+  return t;
+}
+function clamp(v,a,b){ return Math.max(a, Math.min(b,v)); }
+function lerp(a,b,t){ return a + (b-a)*t; }
+
+/* ════════════════════════════ SCROLL PROGRESS + REVEAL ════════════════════════════ */
+const progressBar = document.getElementById('progress');
+function updateProgress(){
+  const h = document.documentElement;
+  const scrolled = h.scrollTop;
+  const max = h.scrollHeight - h.clientHeight;
+  progressBar.style.width = (max>0 ? (scrolled/max*100) : 0) + '%';
+}
+document.addEventListener('scroll', updateProgress, {passive:true});
+updateProgress();
+
+const revealEls = document.querySelectorAll('.reveal');
+const io = new IntersectionObserver((entries)=>{
+  entries.forEach(en=>{ if(en.isIntersecting){ en.target.classList.add('in'); io.unobserve(en.target); } });
+}, {threshold:0.12, rootMargin:'0px 0px -60px 0px'});
+revealEls.forEach(e=>io.observe(e));
+
+/* nav active state */
+const navLinks = document.querySelectorAll('#navlinks a');
+const sections = document.querySelectorAll('section[id]');
+const navObserver = new IntersectionObserver((entries)=>{
+  entries.forEach(en=>{
+    if(en.isIntersecting){
+      navLinks.forEach(l=>l.classList.remove('active'));
+      const match = document.querySelector(`#navlinks a[data-sec="${en.target.id}"]`);
+      if(match) match.classList.add('active');
+    }
+  });
+}, {threshold:0, rootMargin:'-45% 0px -50% 0px'});
+sections.forEach(s=>navObserver.observe(s));
+
+document.getElementById('navtoggle').addEventListener('click', ()=>{
+  const links = document.getElementById('navlinks');
+  links.style.display = links.style.display === 'flex' ? 'none' : 'flex';
+  links.style.flexDirection = 'column';
+  links.style.position='fixed'; links.style.top='48px'; links.style.right='20px';
+  links.style.background='var(--ink-2)'; links.style.border='1px solid var(--rule)';
+  links.style.borderRadius='10px'; links.style.padding='16px 20px'; links.style.gap='14px';
+});
+
+/* ════════════════════════════ HERO CANVAS — drifting neural nodes ════════════════════════════ */
+(function(){
+  const canvas = document.getElementById('hero-canvas');
+  const ctx = canvas.getContext('2d');
+  let W,H;
+  function resize(){
+    W = canvas.width = canvas.offsetWidth * devicePixelRatio;
+    H = canvas.height = canvas.offsetHeight * devicePixelRatio;
+  }
+  window.addEventListener('resize', resize);
+  const wrap = document.getElementById('hero-canvas-wrap');
+  function setSize(){ canvas.style.width=wrap.offsetWidth+'px'; canvas.style.height=wrap.offsetHeight+'px'; resize(); }
+  setSize();
+  window.addEventListener('resize', setSize);
+
+  const N = 46;
+  const nodes = Array.from({length:N}, ()=>({
+    x: Math.random(), y: Math.random(),
+    vx: (Math.random()-0.5)*0.0003, vy:(Math.random()-0.5)*0.0003,
+    r: Math.random()*1.8+0.8,
+    phase: Math.random()*Math.PI*2
+  }));
+
+  function step(t){
+    ctx.clearRect(0,0,W,H);
+    nodes.forEach(n=>{
+      n.x += n.vx; n.y += n.vy;
+      if(n.x<0||n.x>1) n.vx*=-1;
+      if(n.y<0||n.y>1) n.vy*=-1;
+    });
+    // connections
+    for(let i=0;i<N;i++){
+      for(let j=i+1;j<N;j++){
+        const a=nodes[i], b=nodes[j];
+        const dx=(a.x-b.x)*W, dy=(a.y-b.y)*H;
+        const d = Math.sqrt(dx*dx+dy*dy);
+        const maxD = 0.18*Math.min(W,H);
+        if(d < maxD){
+          const op = (1-d/maxD)*0.14;
+          ctx.strokeStyle = `rgba(212,160,86,${op})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(a.x*W,a.y*H); ctx.lineTo(b.x*W,b.y*H); ctx.stroke();
+        }
+      }
+    }
+    nodes.forEach(n=>{
+      const pulse = 0.5+0.5*Math.sin(t*0.001+n.phase);
+      ctx.beginPath();
+      ctx.fillStyle = `rgba(94,184,176,${0.25+pulse*0.35})`;
+      ctx.arc(n.x*W, n.y*H, n.r*devicePixelRatio*(1+pulse*0.4), 0, Math.PI*2);
+      ctx.fill();
+    });
+    requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+})();
+
+/* ════════════════════════════ SECTION 01 — ELMAN DIAGRAM ════════════════════════════ */
+(function(){
+  const svg = document.getElementById('elman-svg');
+  const W=480, H=420;
+
+  // layout: input (bottom) -> hidden (middle) -> output (top); context units beside hidden
+  const inputY = 370, hiddenY=210, outputY=50, contextY=210;
+  const inputX = [120,170,220], hiddenX=[150,210,270], contextX=[350,400], outputX=[150,210,270];
+
+  function layer(xs, y, r, fillVar, labelPrefix){
+    return xs.map((x,i)=>{
+      const c = el('circle',{cx:x,cy:y,r,fill:'var(--ink-3)',stroke:fillVar,'stroke-width':1.6},svg);
+      return {x,y,r,el:c};
+    });
+  }
+
+  // draw connecting lines first (so nodes sit above)
+  const g_lines = el('g',{},svg);
+  const inputNodes = layer(inputX, inputY, 16, 'var(--teal)');
+  const hiddenNodes = layer(hiddenX, hiddenY, 18, 'var(--gold)');
+  const contextNodes = layer(contextX, contextY, 14, 'var(--rose)');
+  const outputNodes = layer(outputX, outputY, 16, 'var(--teal)');
+
+  function connectAll(from,to,color,opacity){
+    from.forEach(a=>{ to.forEach(b=>{
+      el('line',{x1:a.x,y1:a.y,x2:b.x,y2:b.y,stroke:color,'stroke-width':1,opacity},g_lines);
+    });});
+  }
+  connectAll(inputNodes, hiddenNodes, '#3d4250', 0.7);
+  connectAll(hiddenNodes, outputNodes, '#3d4250', 0.7);
+  connectAll(contextNodes, hiddenNodes, 'var(--rose)', 0.35);
+
+  // hidden -> context copy paths (curved, dashed, animated)
+  const copyPaths = [];
+  hiddenX.forEach((hx,i)=>{
+    const cx = contextX[i % contextX.length];
+    const p = el('path',{
+      d:`M ${hx} ${hiddenY-18} C ${hx+40} ${hiddenY-90}, ${cx-40} ${contextY-90}, ${cx} ${contextY-14}`,
+      fill:'none', stroke:'var(--rose)', 'stroke-width':1.6, 'stroke-dasharray':'5 4', opacity:0.0
+    }, svg);
+    copyPaths.push(p);
+  });
+
+  // labels
+  text(20, inputY+5, 'INPUT', {fill:'var(--teal)', 'font-size':10, 'letter-spacing':'1px'});
+  text(20, hiddenY+5, 'HIDDEN', {fill:'var(--gold)', 'font-size':10, 'letter-spacing':'1px'});
+  text(420, hiddenY-30, 'CONTEXT', {fill:'var(--rose)', 'font-size':10, 'letter-spacing':'1px'});
+  text(420, contextY+30, '(t−1)', {fill:'var(--paper-faint)', 'font-size':9});
+  text(20, outputY+5, 'OUTPUT', {fill:'var(--teal)', 'font-size':10, 'letter-spacing':'1px'});
+
+  // moving dot to animate the "copy" operation
+  const movers = hiddenX.map(()=> el('circle',{r:4,fill:'var(--rose)',opacity:0},svg));
+
+  let playing=false;
+  function animateCopy(){
+    if(playing) return;
+    playing=true;
+    copyPaths.forEach(p=>p.setAttribute('opacity','0.85'));
+    hiddenNodes.forEach(n=>n.el.setAttribute('stroke-width','3'));
+    let t0=null;
+    const dur=1100;
+    function frame(ts){
+      if(!t0) t0=ts;
+      const p = clamp((ts-t0)/dur,0,1);
+      movers.forEach((m,i)=>{
+        const path = copyPaths[i];
+        const len = path.getTotalLength();
+        const pt = path.getPointAtLength(len*p);
+        m.setAttribute('cx', pt.x); m.setAttribute('cy', pt.y);
+        m.setAttribute('opacity', p<0.02||p>0.98 ? 0 : 1);
+      });
+      if(p<1){ requestAnimationFrame(frame); }
+      else {
+        contextNodes.forEach(n=>n.el.setAttribute('stroke-width','3'));
+        setTimeout(()=>{
+          hiddenNodes.forEach(n=>n.el.setAttribute('stroke-width','1.6'));
+          contextNodes.forEach(n=>n.el.setAttribute('stroke-width','1.6'));
+          copyPaths.forEach(p=>p.setAttribute('opacity','0'));
+          playing=false;
+        }, 700);
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  document.getElementById('elman-play').addEventListener('click', animateCopy);
+  document.getElementById('elman-reset').addEventListener('click', ()=>{
+    copyPaths.forEach(p=>p.setAttribute('opacity','0'));
+    hiddenNodes.forEach(n=>n.el.setAttribute('stroke-width','1.6'));
+    contextNodes.forEach(n=>n.el.setAttribute('stroke-width','1.6'));
+    movers.forEach(m=>m.setAttribute('opacity','0'));
+  });
+})();
+
+/* ════════════════════════════ SECTION 02 — CELL ANATOMY ════════════════════════════ */
+(function(){
+  const svg = document.getElementById('cell-svg');
+  // Two inputs (x_t, h_{t-1}) feeding into a sum node, then tanh, then split to h_t and y_t
+  const xPos={x:60,y:300}, hPos={x:60,y:180};
+  const sumPos={x:210,y:240};
+  const tanhPos={x:300,y:240};
+  const outHPos={x:400,y:160}, outYPos={x:400,y:320};
+
+  function node(p,r,label,sub,stroke){
+    el('circle',{cx:p.x,cy:p.y,r,fill:'var(--ink-3)',stroke,'stroke-width':1.8},svg);
+    text(p.x,p.y+4,label,{fill:'var(--paper)','font-size':13,'text-anchor':'middle','font-weight':600});
+    if(sub) text(p.x,p.y+r+16,sub,{fill:'var(--paper-faint)','font-size':9,'text-anchor':'middle'});
+  }
+  function arrow(x1,y1,x2,y2,color,label,lx,ly){
+    el('defs',{},svg);
+    el('line',{x1,y1,x2,y2,stroke:color,'stroke-width':1.6,'marker-end':'url(#arrowcell)'},svg);
+    if(label) text(lx,ly,label,{fill:color,'font-size':10});
+  }
+  // arrow marker
+  const defs = el('defs',{},svg);
+  const marker = el('marker',{id:'arrowcell',markerWidth:8,markerHeight:8,refX:6,refY:3,orient:'auto'},defs);
+  el('path',{d:'M0,0 L6,3 L0,6 Z',fill:'var(--paper-dim)'},marker);
+
+  arrow(xPos.x+18,xPos.y-8, sumPos.x-50,sumPos.y+45, 'var(--teal)','x_t · W_xh',70,260);
+  arrow(hPos.x+18,hPos.y+8, sumPos.x-50,sumPos.y-30, 'var(--gold)','h_t−1 · W_hh',70,160);
+  arrow(sumPos.x+22,sumPos.y, tanhPos.x-20,tanhPos.y,'var(--paper-dim)','',0,0);
+  arrow(tanhPos.x+22,tanhPos.y-8, outHPos.x-20,outHPos.y+8,'var(--teal)','h_t',345,200);
+  arrow(tanhPos.x+22,tanhPos.y+8, outYPos.x-20,outYPos.y-8,'var(--teal)','→ W_hy → y_t',330,300);
+
+  node(xPos,26,'x_t','input, d×1','var(--teal)');
+  node(hPos,26,'h_t−1','prev. hidden, h×1','var(--gold)');
+  node(sumPos,22,'+','sum + bias','var(--paper-dim)');
+  el('circle',{cx:tanhPos.x,cy:tanhPos.y,r:24,fill:'rgba(201,123,132,0.12)',stroke:'var(--rose)','stroke-width':1.8},svg);
+  text(tanhPos.x,tanhPos.y+4,'tanh',{fill:'var(--rose)','font-size':12,'text-anchor':'middle','font-weight':700});
+  node(outHPos,22,'h_t','new hidden','var(--teal)');
+  node(outYPos,22,'y_t','output, o×1','var(--teal)');
+
+  text(230,360,'every arrow into the + node passes through a learned weight matrix (gold-labelled)',{fill:'var(--paper-faint)','font-size':9.5,'text-anchor':'middle'});
+})();
+
+/* ════════════════════════════ SECTION 02 — TANH PLOT ════════════════════════════ */
+(function(){
+  const svg = document.getElementById('tanh-svg');
+  const W=420,H=280, pad=36;
+  const x0=pad, x1=W-pad, y0=H-pad, y1=pad;
+  const xMin=-4,xMax=4,yMin=-1.3,yMax=1.3;
+  function sx(x){ return lerp(x0,x1,(x-xMin)/(xMax-xMin)); }
+  function sy(y){ return lerp(y0,y1,(y-yMin)/(yMax-yMin)); }
+
+  // axes
+  el('line',{x1:x0,y1:sy(0),x2:x1,y2:sy(0),stroke:'var(--rule)','stroke-width':1},svg);
+  el('line',{x1:sx(0),y1:y0,x2:sx(0),y2:y1,stroke:'var(--rule)','stroke-width':1},svg);
+  text(x1-10,sy(0)-6,'z',{fill:'var(--paper-faint)','font-size':10,'text-anchor':'end'});
+  [-1,1].forEach(v=>{
+    el('line',{x1:x0-3,y1:sy(v),x2:x0,y2:sy(v),stroke:'var(--paper-faint)'},svg);
+    text(x0-8,sy(v)+3,v.toString(),{fill:'var(--paper-faint)','font-size':9,'text-anchor':'end'});
+  });
+
+  function path(fn,color,width,dash){
+    let d='';
+    for(let i=0;i<=120;i++){
+      const x = lerp(xMin,xMax,i/120);
+      const y = fn(x);
+      d += (i===0?'M':'L') + sx(x) + ' ' + sy(clamp(y,yMin,yMax)) + ' ';
+    }
+    el('path',{d,fill:'none',stroke:color,'stroke-width':width, 'stroke-dasharray':dash||''},svg);
+  }
+  path(Math.tanh,'var(--rose)',2.2);
+  path(x=>1-Math.tanh(x)**2,'var(--teal)',1.6,'5 3');
+
+  text(x1-90,y1+14,'tanh(z)',{fill:'var(--rose)','font-size':11,'font-weight':600});
+  text(x1-90,y1+30,"1 − tanh²(z)",{fill:'var(--teal)','font-size':11,'font-weight':600});
+  text(x1-90,y1+46,'(its derivative)',{fill:'var(--paper-faint)','font-size':9});
+})();
+
+/* ════════════════════════════ SECTION 03 — FORWARD PASS STEPPER ════════════════════════════ */
+(function(){
+  // toy weights
+  const Wxh = [[0.5,-0.3],[0.1,0.8]];
+  const Whh = [[0.2,0.4],[-0.1,0.3]];
+  const bh = [0,0];
+  const xs = [[1,0],[0,1],[1,1]];
+
+  function matvec(M,v){ return M.map(row=> row[0]*v[0]+row[1]*v[1]); }
+  function addv(a,b){ return [a[0]+b[0], a[1]+b[1]]; }
+  function tanhv(v){ return v.map(Math.tanh); }
+
+  const steps = [];
+  let hPrev = [0,0];
+  for(let t=0;t<3;t++){
+    const a = matvec(Wxh, xs[t]);
+    const b = matvec(Whh, hPrev);
+    const z = addv(addv(a,b), bh);
+    const h = tanhv(z);
+    steps.push({t:t+1, x:xs[t], hPrev:hPrev.slice(), a, b, z, h:h.slice()});
+    hPrev = h;
+  }
+
+  const container = document.getElementById('fwd-stepper');
+  let idx = 0;
+  const fmt = n => (n>=0?'+':'') + n.toFixed(3);
+  const fmtv = v => '[' + v.map(n=>n.toFixed(3)).join(', ') + ']';
+
+  function render(){
+    const s = steps[idx];
+    container.innerHTML = `
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:18px;">
+        <h4 style="margin:0; color:var(--gold);">Timestep t = ${s.t}</h4>
+        <span class="tag teal">x${s.t} = ${fmtv(s.x)}</span>
+      </div>
+      <div class="eq-block">
+        <div class="eq-line"><span class="op">a = W_xh · x${s.t}</span> <span class="op">=</span> <span class="x">${fmtv(s.a)}</span></div>
+        <div class="eq-line"><span class="op">b = W_hh · h${s.t-1}</span> <span class="op">=</span> <span class="x">${fmtv(s.b)}</span> <span class="op">(h${s.t-1} = ${fmtv(s.hPrev)})</span></div>
+        <div class="eq-line"><span class="op">z = a + b + b_h</span> <span class="op">=</span> <span class="x">${fmtv(s.z)}</span></div>
+        <div class="eq-line"><span class="w">h${s.t} = tanh(z)</span> <span class="op">=</span> <span class="w">${fmtv(s.h)}</span></div>
+      </div>
+      <div style="display:flex; gap:24px; margin-top:14px; flex-wrap:wrap;">
+        ${s.h.map((v,i)=>`
+          <div style="text-align:center;">
+            <div style="font-family:var(--mono); font-size:10px; color:var(--paper-faint); margin-bottom:6px;">h${s.t}[${i}]</div>
+            <div style="width:90px; height:90px; border-radius:10px; border:1.5px solid var(--gold); position:relative; background:var(--ink-3); overflow:hidden;">
+              <div style="position:absolute; left:0; right:0; bottom:0; height:${(v+1)/2*100}%; background:linear-gradient(180deg, rgba(212,160,86,0.7), rgba(212,160,86,0.25));"></div>
+              <div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-size:13px; color:var(--paper); font-weight:600;">${v.toFixed(3)}</div>
+            </div>
+          </div>`).join('')}
+      </div>
+      <p style="font-size:0.78rem; color:var(--paper-faint); margin-top:16px; max-width:100%;">Bar height shows where h${s.t}[i] sits in tanh's range of (−1, 1). ${s.t===1 ? 'At t=1, h₀=[0,0], so the recurrent term b contributes nothing — h₁ is determined purely by x₁.' : `At t=${s.t}, the recurrent term b genuinely blends information carried from h${s.t-1}, which itself depended on everything before it.`}</p>
+    `;
+    document.getElementById('fwd-prev').disabled = idx===0;
+    document.getElementById('fwd-next').textContent = idx===steps.length-1 ? '↺ Restart' : 'Next step →';
+  }
+  render();
+  document.getElementById('fwd-prev').addEventListener('click',()=>{ if(idx>0){idx--; render();} });
+  document.getElementById('fwd-next').addEventListener('click',()=>{
+    if(idx===steps.length-1){ idx=0; } else { idx++; }
+    render();
+  });
+  document.getElementById('fwd-reset').addEventListener('click',()=>{ idx=0; render(); });
+  let autoTimer=null;
+  document.getElementById('fwd-auto').addEventListener('click', function(){
+    if(autoTimer){ clearInterval(autoTimer); autoTimer=null; this.textContent='▶ Auto-play'; this.classList.remove('active'); return; }
+    this.textContent='⏸ Stop'; this.classList.add('active');
+    autoTimer = setInterval(()=>{
+      idx = (idx+1) % steps.length; render();
+    }, 1800);
+  });
+
+  /* ── unrolled graph (static illustration using the same computed values) ── */
+  const usvg = document.getElementById('unroll-svg');
+  const colW = 330, startX=70, yh=160, yx=280, yy=60;
+  steps.forEach((s,i)=>{
+    const cx = startX + i*colW;
+    // x node
+    el('circle',{cx,cy:yx,r:24,fill:'var(--ink-3)',stroke:'var(--teal)','stroke-width':1.6},usvg);
+    text(cx,yx+4,'x'+s.t,{fill:'var(--teal)','font-size':12,'text-anchor':'middle','font-weight':600});
+    // h node
+    el('circle',{cx,cy:yh,r:28,fill:'var(--ink-3)',stroke:'var(--gold)','stroke-width':1.8},usvg);
+    text(cx,yh-2,'h'+s.t,{fill:'var(--gold)','font-size':12,'text-anchor':'middle','font-weight':700});
+    text(cx,yh+13,fmtv(s.h),{fill:'var(--paper-dim)','font-size':8,'text-anchor':'middle'});
+    // y node
+    el('circle',{cx,cy:yy,r:20,fill:'var(--ink-3)',stroke:'var(--teal)','stroke-width':1.6},usvg);
+    text(cx,yy+4,'y'+s.t,{fill:'var(--teal)','font-size':11,'text-anchor':'middle','font-weight':600});
+    // arrows x->h, h->y
+    el('line',{x1:cx,y1:yx-24,x2:cx,y2:yh+28,stroke:'var(--teal)','stroke-width':1.4,opacity:0.7},usvg);
+    el('line',{x1:cx,y1:yh-28,x2:cx,y2:yy+20,stroke:'var(--teal)','stroke-width':1.4,opacity:0.7},usvg);
+    // recurrent arrow from previous h
+    if(i>0){
+      const px = startX+(i-1)*colW;
+      el('path',{d:`M ${px+28} ${yh} C ${px+90} ${yh-50}, ${cx-90} ${yh-50}, ${cx-28} ${yh}`, fill:'none', stroke:'var(--gold)','stroke-width':1.8,'marker-end':'url(#arrowU)'},usvg);
+    } else {
+      text(cx-60,yh-46,'h₀ = [0,0]',{fill:'var(--paper-faint)','font-size':9});
+    }
+  });
+  const defsU = el('defs',{},usvg);
+  const markerU = el('marker',{id:'arrowU',markerWidth:8,markerHeight:8,refX:6,refY:3,orient:'auto'},defsU);
+  el('path',{d:'M0,0 L6,3 L0,6 Z',fill:'var(--gold)'},markerU);
+  text(540,330,'shared weights W_xh, W_hh, W_hy are reused identically at every timestep',{fill:'var(--paper-faint)','font-size':10,'text-anchor':'middle'});
+})();
+
+/* ════════════════════════════ SECTION 04 — LOG LOSS PLOT ════════════════════════════ */
+(function(){
+  const svg = document.getElementById('logloss-svg');
+  const W=420,H=280, pad=40;
+  const x0=pad,x1=W-pad,y0=H-pad,y1=pad+10;
+  function sx(p){ return lerp(x0,x1,p); }
+  function sy(loss){ return lerp(y0,y1, clamp(loss/5,0,1)); }
+
+  el('line',{x1:x0,y1:y0,x2:x1,y2:y0,stroke:'var(--rule)'},svg);
+  el('line',{x1:x0,y1:y0,x2:x0,y2:y1,stroke:'var(--rule)'},svg);
+  text((x0+x1)/2,y0+28,'predicted probability of correct class →',{fill:'var(--paper-faint)','font-size':9.5,'text-anchor':'middle'});
+  text(x0-10,(y0+y1)/2,'loss',{fill:'var(--paper-faint)','font-size':9.5,'text-anchor':'middle',transform:`rotate(-90 ${x0-10} ${(y0+y1)/2})`});
+
+  let d='';
+  for(let i=1;i<=200;i++){
+    const p = i/200;
+    const loss = -Math.log(p);
+    d += (i===1?'M':'L') + sx(p) + ' ' + sy(loss) + ' ';
+  }
+  el('path',{d,fill:'none',stroke:'var(--rose)','stroke-width':2.2},svg);
+
+  // markers at p=0.95 and p=0.05
+  [[0.95,'p=0.95 → L≈0.05','good'],[0.5,'p=0.50 → L≈0.69','paper-dim'],[0.05,'p=0.05 → L≈3.0','bad']].forEach(([p,label,colorVar])=>{
+    const loss = -Math.log(p);
+    const cx=sx(p), cy=sy(loss);
+    el('circle',{cx,cy,r:4,fill:`var(--${colorVar})`},svg);
+    text(cx, cy < H/2 ? cy-12 : cy+18 , label, {fill:`var(--${colorVar})`,'font-size':9,'text-anchor':'middle'});
+  });
+})();
+
+/* ════════════════════════════ SECTION 05 — BPTT ANIMATION ════════════════════════════ */
+(function(){
+  const svg = document.getElementById('bptt-svg');
+  const colW=340, startX=110, yh=180, yx=300, yy=70;
+  const T=3;
+  const nodesH=[], nodesY=[], nodesX=[];
+
+  for(let i=0;i<T;i++){
+    const cx = startX + i*colW;
+    const hN = el('circle',{cx,cy:yh,r:30,fill:'var(--ink-3)',stroke:'var(--gold)','stroke-width':1.8},svg);
+    text(cx,yh+4,'h'+(i+1),{fill:'var(--gold)','font-size':13,'text-anchor':'middle','font-weight':700});
+    const yN = el('circle',{cx,cy:yy,r:22,fill:'var(--ink-3)',stroke:'var(--teal)','stroke-width':1.6},svg);
+    text(cx,yy+4,'y'+(i+1),{fill:'var(--teal)','font-size':11,'text-anchor':'middle'});
+    const xN = el('circle',{cx,cy:yx,r:22,fill:'var(--ink-3)',stroke:'var(--teal)','stroke-width':1.6},svg);
+    text(cx,yx+4,'x'+(i+1),{fill:'var(--teal)','font-size':11,'text-anchor':'middle'});
+
+    el('line',{x1:cx,y1:yx-22,x2:cx,y2:yh+30,stroke:'#3d4250','stroke-width':1.4},svg);
+    el('line',{x1:cx,y1:yh-30,x2:cx,y2:yy+22,stroke:'#3d4250','stroke-width':1.4},svg);
+    if(i>0){
+      const px = startX+(i-1)*colW;
+      el('path',{d:`M ${px+30} ${yh} C ${px+90} ${yh-46}, ${cx-90} ${yh-46}, ${cx-30} ${yh}`, fill:'none', stroke:'#3d4250','stroke-width':1.4},svg);
+    }
+    nodesH.push({cx,cy:yh}); nodesY.push({cx,cy:yy}); nodesX.push({cx,cy:yx});
+  }
+
+  // gradient path elements (drawn on top, animated)
+  const gPathsLoss = []; // y_t -> h_t
+  const gPathsRecur = []; // h_t -> h_t-1
+  for(let i=0;i<T;i++){
+    const p = el('line',{x1:nodesY[i].cx,y1:nodesY[i].cy+22,x2:nodesH[i].cx,y2:nodesH[i].cy-30,stroke:'var(--rose)','stroke-width':2.6,opacity:0},svg);
+    gPathsLoss.push(p);
+    if(i>0){
+      const px = nodesH[i].cx, py=nodesH[i].cy, qx=nodesH[i-1].cx, qy=nodesH[i-1].cy;
+      const path = el('path',{d:`M ${px-30} ${py} C ${px-90} ${py+56}, ${qx+90} ${qy+56}, ${qx+30} ${qy}`, fill:'none', stroke:'var(--rose)','stroke-width':2.6, opacity:0},svg);
+      gPathsRecur.push(path);
+    }
+  }
+  const defsB = el('defs',{},svg);
+  ['arrowB'].forEach(id=>{
+    const m = el('marker',{id,markerWidth:8,markerHeight:8,refX:6,refY:3,orient:'auto'},defsB);
+    el('path',{d:'M0,0 L6,3 L0,6 Z',fill:'var(--rose)'},m);
+  });
+
+  const deltaLabels = nodesH.map((n,i)=> {
+    const t = text(n.cx, n.cy-46, '', {fill:'var(--rose)','font-size':11,'text-anchor':'middle','font-weight':700});
+    t.style.opacity=0;
+    svg.appendChild(t);
+    return t;
+  });
+
+  text(startX-50,yh-100,'BACKWARD ←',{fill:'var(--rose)','font-size':11,'letter-spacing':'2px'});
+
+  let playing=false;
+  async function playBackward(){
+    if(playing) return; playing=true;
+    // reset
+    gPathsLoss.forEach(p=>p.setAttribute('opacity',0));
+    gPathsRecur.forEach(p=>p.setAttribute('opacity',0));
+    deltaLabels.forEach(l=>l.style.opacity=0);
+    nodesH.forEach(n=>{});
+
+    for(let i=T-1;i>=0;i--){
+      await sleep(250);
+      gPathsLoss[i].setAttribute('opacity', 0.9);
+      deltaLabels[i].textContent = `δ${i+1}`;
+      deltaLabels[i].style.opacity = 1;
+      await sleep(550);
+      if(i>0){
+        gPathsRecur[i-1].setAttribute('opacity', 0.9);
+        await sleep(550);
+      }
+    }
+    playing=false;
+  }
+  function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+  document.getElementById('bptt-play').addEventListener('click', playBackward);
+  document.getElementById('bptt-reset').addEventListener('click', ()=>{
+    gPathsLoss.forEach(p=>p.setAttribute('opacity',0));
+    gPathsRecur.forEach(p=>p.setAttribute('opacity',0));
+    deltaLabels.forEach(l=>l.style.opacity=0);
+    playing=false;
+  });
+})();
+
+/* ════════════════════════════ SECTION 06 — VANISHING GRADIENT CHART ════════════════════════════ */
+(function(){
+  const svg = document.getElementById('vanish-svg');
+  const W=880,H=340, pad=50;
+  const x0=pad,x1=W-pad,y0=H-70,y1=30;
+  const kMax=60;
+  function sx(k){ return lerp(x0,x1,k/kMax); }
+  function sy(v){ return lerp(y0,y1, clamp(Math.log10(Math.max(v,1e-8))/2 + 1, 0, 1)); }
+  // y maps log10(v) from -2(bottom-ish) .. but let's just map v in [0,2] log scale: v=1 -> mid, v=100->top, v=0.01->bottom
+
+  el('line',{x1:x0,y1:y0,x2:x1,y2:y0,stroke:'var(--rule)'},svg);
+  el('line',{x1:x0,y1:y0,x2:x0,y2:y1,stroke:'var(--rule)'},svg);
+  text((x0+x1)/2, H-25, 'distance k (steps back through time)',{fill:'var(--paper-faint)','font-size':10,'text-anchor':'middle'});
+  text(18, (y0+y1)/2, '‖∂h_t/∂h_(t−k)‖',{fill:'var(--paper-faint)','font-size':10,'text-anchor':'middle', transform:`rotate(-90 18 ${(y0+y1)/2})`});
+  // gridlines at v=1 (stable)
+  const oneY = sy(1);
+  el('line',{x1:x0,y1:oneY,x2:x1,y2:oneY,stroke:'var(--rule)','stroke-dasharray':'3 4'},svg);
+  text(x1+0,oneY-6,'‖·‖=1',{fill:'var(--paper-faint)','font-size':9,'text-anchor':'end'});
+  [0,10,20,30,40,50,60].forEach(k=>{
+    text(sx(k), y0+16, k, {fill:'var(--paper-faint)','font-size':9,'text-anchor':'middle'});
+  });
+
+  const pathEl = el('path',{fill:'none',stroke:'var(--gold)','stroke-width':2.4},svg);
+  const dot1pct = el('circle',{r:4,fill:'var(--rose)',opacity:0},svg);
+  const label1pct = text(0,0,'',{fill:'var(--rose)','font-size':10,opacity:0});
+  svg.appendChild(label1pct);
+  const annotation = text(0,0,'',{fill:'var(--paper)','font-size':11,'font-weight':600});
+  svg.appendChild(annotation);
+
+  function draw(norm){
+    let d='';
+    let crossedIdx=-1;
+    for(let k=0;k<=kMax;k++){
+      const v = Math.pow(norm,k);
+      const xx = sx(k), yy=sy(v);
+      d += (k===0?'M':'L') + xx + ' ' + yy + ' ';
+      if(crossedIdx===-1 && v<0.01) crossedIdx=k;
+    }
+    pathEl.setAttribute('d', d);
+    pathEl.setAttribute('stroke', norm<1 ? 'var(--gold)' : (norm>1 ? 'var(--bad)' : 'var(--teal)'));
+
+    if(norm<1 && crossedIdx>-1){
+      const xx=sx(crossedIdx), yy=sy(0.01);
+      dot1pct.setAttribute('cx',xx); dot1pct.setAttribute('cy',yy); dot1pct.setAttribute('opacity',1);
+      label1pct.setAttribute('x',xx+8); label1pct.setAttribute('y',yy-8);
+      label1pct.textContent = `< 1% of original at k≈${crossedIdx}`;
+      label1pct.setAttribute('opacity',1);
+    } else {
+      dot1pct.setAttribute('opacity',0);
+      label1pct.setAttribute('opacity',0);
+    }
+    annotation.textContent = norm===1 ? 'norm = 1 → gradient magnitude preserved exactly (the unstable knife-edge case)' :
+      (norm<1 ? `‖W_hh‖ ≈ ${norm} < 1 → exponential decay (vanishing)` : `‖W_hh‖ ≈ ${norm} > 1 → exponential growth (exploding)`);
+    annotation.setAttribute('x', x0+10); annotation.setAttribute('y', y1-8);
+    annotation.setAttribute('fill', norm===1?'var(--teal)':(norm<1?'var(--gold)':'var(--bad)'));
+  }
+  draw(0.9);
+
+  document.querySelectorAll('[data-norm]').forEach(btn=>{
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('[data-norm]').forEach(b=>b.classList.remove('active'));
+      this.classList.add('active');
+      draw(parseFloat(this.dataset.norm));
+    });
+  });
+})();
+
+/* ════════════════════════════ SECTION 07 — SENTIMENT STEPPER ════════════════════════════ */
+(function(){
+  const words = ['the','movie','was','great'];
+  const embeds = [[0.10,0.05],[0.30,0.20],[0.05,0.10],[0.80,0.75]];
+  // toy weights, chosen so "great" dominates the final hidden state direction associated with positive sentiment
+  const Wxh = [[0.6,-0.2],[0.3,0.7]];
+  const Whh = [[0.5,0.1],[0.0,0.6]];
+  const bh = [0,0];
+  function matvec(M,v){ return M.map(row=>row[0]*v[0]+row[1]*v[1]); }
+  function addv(a,b){ return [a[0]+b[0],a[1]+b[1]]; }
+  function tanhv(v){ return v.map(Math.tanh); }
+
+  const steps=[]; let hPrev=[0,0];
+  for(let t=0;t<4;t++){
+    const a=matvec(Wxh,embeds[t]);
+    const b=matvec(Whh,hPrev);
+    const z=addv(addv(a,b),bh);
+    const h=tanhv(z);
+    // "sentiment charge" — magnitude of h projected toward positive direction, just for the bar viz (illustrative)
+    const charge = clamp((h[0]+h[1])/2 + 0.5, 0, 1);
+    steps.push({t:t+1, word:words[t], emb:embeds[t], hPrev:hPrev.slice(), a,b,z,h:h.slice(), charge});
+    hPrev=h;
+  }
+
+  const container = document.getElementById('sent-stepper');
+  let idx=0;
+  const fmtv = v => '[' + v.map(n=>n.toFixed(3)).join(', ') + ']';
+  function render(){
+    const s = steps[idx];
+    container.innerHTML = `
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; flex-wrap:wrap; gap:10px;">
+        <h4 style="margin:0; color:var(--gold);">t = ${s.t} &nbsp;·&nbsp; word: "${s.word}"</h4>
+        <span class="tag teal">embedding(${s.word}) = ${fmtv(s.emb)}</span>
+      </div>
+      <div class="eq-block">
+        <div class="eq-line"><span class="op">h${s.t} = tanh(W_xh·e(${s.word}) + W_hh·h${s.t-1} + b_h)</span></div>
+        <div class="eq-line"><span class="w">h${s.t}</span> <span class="op">=</span> <span class="w">${fmtv(s.h)}</span></div>
+      </div>
+      <div style="margin-top:18px;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span style="font-family:var(--mono); font-size:10px; color:var(--paper-faint); width:120px;">sentiment charge</span>
+          <div style="flex:1; height:18px; background:var(--ink-3); border-radius:5px; overflow:hidden;">
+            <div style="height:100%; width:${(s.charge*100).toFixed(0)}%; background:linear-gradient(90deg, var(--teal), var(--good)); transition:width .4s;"></div>
+          </div>
+          <span style="font-family:var(--mono); font-size:11px; color:var(--paper-dim); width:48px;">${s.charge.toFixed(2)}</span>
+        </div>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:18px;">
+        ${steps.map((st,i)=>`<div style="flex:1; text-align:center; padding:8px 4px; border-radius:8px; border:1.5px solid ${i<=idx?'var(--gold)':'var(--rule)'}; opacity:${i<=idx?1:0.35}; background:${i===idx?'rgba(212,160,86,0.08)':'transparent'};">
+          <div style="font-family:var(--mono); font-size:11px; color:var(--paper);">${st.word}</div>
+        </div>`).join('')}
+      </div>
+      <p style="font-size:0.78rem; color:var(--paper-faint); margin-top:14px;">${idx===3 ? 'h₄ is the final hidden state — the entire 4-word sentence has now been compressed into this single vector, which is what gets passed to the classification layer next.' : 'Watch the sentiment-charge bar — it stays low for function words and rises sharply once a sentiment-bearing word like "great" is processed.'}</p>
+    `;
+    document.getElementById('sent-prev').disabled = idx===0;
+  }
+  render();
+  document.getElementById('sent-prev').addEventListener('click',()=>{ if(idx>0){idx--; render();} });
+  document.getElementById('sent-next').addEventListener('click',()=>{ idx=(idx+1)%steps.length; render(); });
+  document.getElementById('sent-reset').addEventListener('click',()=>{ idx=0; render(); });
+  let autoT=null;
+  document.getElementById('sent-auto').addEventListener('click', function(){
+    if(autoT){ clearInterval(autoT); autoT=null; this.textContent='▶ Auto-play'; this.classList.remove('active'); return; }
+    this.textContent='⏸ Stop'; this.classList.add('active');
+    autoT=setInterval(()=>{ idx=(idx+1)%steps.length; render(); }, 1800);
+  });
+
+  /* softmax bar chart */
+  const ssvg = document.getElementById('sent-softmax-svg');
+  const classes = [{name:'Negative', p:0.018, color:'var(--bad)'},{name:'Neutral', p:0.089, color:'var(--paper-dim)'},{name:'Positive', p:0.893, color:'var(--good)'}];
+  const W=380,H=280, baseY=240, barW=70, gap=40;
+  classes.forEach((c,i)=>{
+    const cx = 60 + i*(barW+gap);
+    const barH = c.p*180;
+    const rect = el('rect',{x:cx,y:baseY-barH,width:barW,height:barH,fill:c.color,rx:6,opacity:0.85},ssvg);
+    text(cx+barW/2, baseY+18, c.name,{fill:'var(--paper-dim)','font-size':10,'text-anchor':'middle'});
+    text(cx+barW/2, baseY-barH-10, (c.p*100).toFixed(1)+'%',{fill:c.color,'font-size':12,'text-anchor':'middle','font-weight':700});
+  });
+  el('line',{x1:40,y1:baseY,x2:340,y2:baseY,stroke:'var(--rule)'},ssvg);
+  text(190,270,'softmax output, ŷ',{fill:'var(--paper-faint)','font-size':9.5,'text-anchor':'middle'});
+})();
+
+/* ════════════════════════════ SECTION 08 — GENERATION STEPPER ════════════════════════════ */
+(function(){
+  const seedChars = ['h','e','l'];
+  const genSteps = [
+    {input:'h', context:'h', candidates:[{c:'e',p:0.81},{c:'a',p:0.09},{c:'o',p:0.06},{c:'i',p:0.04}], chosen:'e', mode:'input'},
+    {input:'e', context:'he', candidates:[{c:'l',p:0.74},{c:'r',p:0.12},{c:'n',p:0.08},{c:'a',p:0.06}], chosen:'l', mode:'input'},
+    {input:'l', context:'hel', candidates:[{c:'l',p:0.72},{c:'p',p:0.12},{c:'d',p:0.08},{c:'t',p:0.08}], chosen:'l', mode:'input'},
+    {input:'l', context:'hell', candidates:[{c:'o',p:0.88},{c:'!',p:0.06},{c:'a',p:0.04},{c:'y',p:0.02}], chosen:'o', mode:'generated'},
+    {input:'o', context:'hello', candidates:[{c:'!',p:0.79},{c:'.',p:0.13},{c:' ',p:0.05},{c:',',p:0.03}], chosen:'!', mode:'generated'},
+  ];
+  const container = document.getElementById('gen-stepper');
+  let idx=0;
+  function render(){
+    const s = genSteps[idx];
+    const builtSoFar = genSteps.slice(0,idx+1).map((st,i)=> i<3 ? st.input : st.chosen ).join('');
+    container.innerHTML = `
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; flex-wrap:wrap; gap:10px;">
+        <h4 style="margin:0; color:var(--gold);">Step ${idx+1} of ${genSteps.length} &nbsp;·&nbsp; context: "${s.context}"</h4>
+        <span class="tag ${s.mode==='generated'?'gold':'teal'}">${s.mode==='generated'?'generated (fed back as next input)':'seed input'}</span>
+      </div>
+      <div style="font-family:var(--mono); font-size:1.4rem; letter-spacing:2px; margin-bottom:18px;">
+        <span style="color:var(--teal);">${s.context}</span><span class="tw-cursor-gen" style="display:inline-block; width:2px; height:1.2em; background:var(--gold); margin-left:2px; vertical-align:middle; animation:blinkgen 0.9s infinite;"></span>
+      </div>
+      <div class="eq-block">
+        <div class="eq-line"><span class="op">softmax(z) over vocabulary, given context "${s.context}":</span></div>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin:14px 0;">
+        ${s.candidates.map(cd=>`
+          <div style="text-align:center; padding:10px 16px; border-radius:9px; border:1.5px solid ${cd.c===s.chosen ? 'var(--gold)':'var(--rule)'}; background:${cd.c===s.chosen?'rgba(212,160,86,0.1)':'transparent'};">
+            <div style="font-family:var(--mono); font-size:16px; color:${cd.c===s.chosen?'var(--gold)':'var(--paper)'}; font-weight:700;">${cd.c==='!'? '!' : (cd.c===' '?'⎵':cd.c)}</div>
+            <div style="font-family:var(--mono); font-size:10px; color:var(--paper-faint); margin-top:4px;">${(cd.p*100).toFixed(0)}%</div>
+          </div>`).join('')}
+      </div>
+      <p style="font-size:0.78rem; color:var(--paper-faint);">${s.mode==='input' ? `We're still feeding the known seed "hel" — at this point the model has only seen "${s.context}" and is predicting what would come next, but the actual next input is still teacher-forced from the seed.` : `Now we've exhausted the seed — the model's own highest-probability prediction "${s.chosen}" is sampled and fed back in as the next input. This is the autoregressive loop.`}</p>
+    `;
+    document.getElementById('gen-prev').disabled = idx===0;
+  }
+  render();
+  document.getElementById('gen-prev').addEventListener('click',()=>{ if(idx>0){idx--; render();} });
+  document.getElementById('gen-next').addEventListener('click',()=>{ idx=(idx+1)%genSteps.length; render(); });
+  document.getElementById('gen-reset').addEventListener('click',()=>{ idx=0; render(); });
+  let autoG=null;
+  document.getElementById('gen-auto').addEventListener('click', function(){
+    if(autoG){ clearInterval(autoG); autoG=null; this.textContent='▶ Auto-play'; this.classList.remove('active'); return; }
+    this.textContent='⏸ Stop'; this.classList.add('active');
+    autoG=setInterval(()=>{ idx=(idx+1)%genSteps.length; render(); }, 2000);
+  });
+
+  /* inject keyframes for cursor blink */
+  const styleTag = document.createElement('style');
+  styleTag.textContent = `@keyframes blinkgen{0%,100%{opacity:1}50%{opacity:0}}`;
+  document.head.appendChild(styleTag);
+
+  /* ── temperature distribution chart ── */
+  const tsvg = document.getElementById('temp-svg');
+  const baseProbs = [0.72,0.12,0.08,0.05,0.03]; // l, p, d, n, ...
+  const labels = ['l','p','d','n','·'];
+  function reshape(probs, temp){
+    const logits = probs.map(p=>Math.log(p));
+    const scaled = logits.map(z=>z/temp);
+    const maxZ = Math.max(...scaled);
+    const exps = scaled.map(z=>Math.exp(z-maxZ));
+    const sum = exps.reduce((a,b)=>a+b,0);
+    return exps.map(e=>e/sum);
+  }
+  function drawTemp(temp){
+    tsvg.innerHTML='';
+    const probs = reshape(baseProbs, temp);
+    const baseY=240, barW=50, gap=20;
+    probs.forEach((p,i)=>{
+      const cx = 40 + i*(barW+gap);
+      const barH = p*180;
+      el('rect',{x:cx,y:baseY-barH,width:barW,height:barH,fill:'var(--rose)',rx:6,opacity:0.85},tsvg);
+      text(cx+barW/2, baseY+18, labels[i],{fill:'var(--paper-dim)','font-size':11,'text-anchor':'middle'});
+      text(cx+barW/2, baseY-barH-8, (p*100).toFixed(0)+'%',{fill:'var(--rose)','font-size':10,'text-anchor':'middle'});
+    });
+    el('line',{x1:30,y1:baseY,x2:380,y2:baseY,stroke:'var(--rule)'},tsvg);
+    text(200,275,`τ = ${temp}`,{fill:'var(--paper)','font-size':12,'text-anchor':'middle','font-weight':700});
+  }
+  drawTemp(1.0);
+  document.querySelectorAll('[data-temp]').forEach(btn=>{
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('[data-temp]').forEach(b=>b.classList.remove('active'));
+      this.classList.add('active');
+      drawTemp(parseFloat(this.dataset.temp));
+    });
+  });
+})();
+
+
+</script>
+</body>
+</html>
